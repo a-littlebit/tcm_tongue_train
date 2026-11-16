@@ -1,0 +1,107 @@
+# -*- coding: utf-8 -*-
+"""单图推理：输出主仓 `--tongue` 能直接吃的原子列表。
+
+    python src/predict.py --image a.jpg --ckpt out/baidu_v1/model.pt
+    python src/predict.py --image a.jpg --json     # 给 normalize.from_modalities
+
+输出两段：
+  atoms   每个轴取 argmax（或二分类过阈值），得到 atom_id + confidence
+  probs   全量概率，便于排查「模型犹豫在哪」
+
+阈值默认 0.5，可按轴覆盖：--thr color=0.6,thickness=0.55
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import torch
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from data import make_transform                       # noqa: E402
+from model import TongueNet                           # noqa: E402
+from schema import ATOM_NAME, AXES, BINARIES          # noqa: E402
+
+
+def parse_thr(s: str | None) -> dict[str, float]:
+    thr = {ax: 0.5 for ax in AXES}
+    thr.update({a: 0.5 for a in BINARIES})
+    if s:
+        for part in s.split(","):
+            if "=" in part:
+                k, v = part.split("=")
+                thr[k.strip()] = float(v)
+    return thr
+
+
+@torch.no_grad()
+def infer(image_path: str, ckpt: str, size: int, thr: dict[str, float],
+          device: str | None = None):
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    ck = torch.load(ckpt, map_location=device)
+    model = TongueNet().to(device)
+    model.load_state_dict(ck["state_dict"])
+    model.eval()
+
+    x = make_transform(False, size)(Image.open(image_path).convert("RGB"))[None].to(device)
+    out = model(x)
+
+    atoms, probs = [], {}
+    for ax, atom_ids in AXES.items():
+        p = torch.softmax(out[f"axis:{ax}"][0], 0).cpu()
+        probs[ax] = {ATOM_NAME[a]: round(float(p[i]), 4) for i, a in enumerate(atom_ids)}
+        idx = int(p.argmax())
+        atom = atom_ids[idx]
+        conf = float(p[idx])
+        if ax == "greasy":
+            # 轴是「腻 / 非腻」，只有腻才产出原子
+            if idx == 0 and conf >= thr[ax]:
+                atoms.append({"atom_id": atom, "name": ATOM_NAME[atom],
+                              "confidence": round(conf, 4)})
+            continue
+        if conf >= thr.get(ax, 0.5):
+            atoms.append({"atom_id": atom, "name": ATOM_NAME[atom],
+                          "confidence": round(conf, 4)})
+
+    for a in BINARIES:
+        p = float(torch.sigmoid(out[f"bin:{a}"][0]))
+        probs[ATOM_NAME[a]] = round(p, 4)
+        if p >= thr.get(a, 0.5):
+            atoms.append({"atom_id": a, "name": ATOM_NAME[a],
+                          "confidence": round(p, 4)})
+    return atoms, probs
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--image", required=True)
+    ap.add_argument("--ckpt", default=str(Path(__file__).resolve().parents[1]
+                                          / "out" / "baidu_v1" / "model.pt"))
+    ap.add_argument("--size", type=int, default=224)
+    ap.add_argument("--thr", default=None, help="按轴覆盖阈值，如 color=0.6")
+    ap.add_argument("--json", action="store_true",
+                    help="输出主仓多模态接口格式（含 source=tongue）")
+    args = ap.parse_args()
+
+    atoms, probs = infer(args.image, args.ckpt, args.size, parse_thr(args.thr))
+    if args.json:
+        print(json.dumps([{**a, "source": "tongue"} for a in atoms],
+                         ensure_ascii=False))
+        return
+    print("识别结果：")
+    for a in atoms:
+        print(f"  {a['atom_id']} {a['name']:8s} {a['confidence']:.3f}")
+    print("\n各轴概率：")
+    for k, v in probs.items():
+        if isinstance(v, dict):
+            print(f"  {k}: " + "  ".join(f"{n} {p:.3f}" for n, p in v.items()))
+        else:
+            print(f"  {k}: {v:.3f}")
+
+
+if __name__ == "__main__":
+    main()

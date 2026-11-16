@@ -1,0 +1,106 @@
+# 舌象识别训练（隔离项目）
+
+与主仓 `D:\workspace\src\tcm` **完全隔离**：独立目录、独立 git、产物只落在本目录
+`out/`。主仓只通过两个约定与本项目交互——读它的 `knowledge.json` 原子表、
+吃本项目 `predict.py --json` 的输出。训练出任何问题都不会影响主仓代码。
+
+## 为什么重训
+
+主仓决策文档（`tcm/docs/superpowers/specs/2026-11-16-tongue-model-decision.md`）实测：
+队友那版 15 标签 + kNN 检索，跨数据集舌色准确率 **15.6%**（多数类基线 61.9%），
+把「淡红舌薄白苔」判成「舌尖边红 + 舌红苔厚腻」。根因是标签体系里没有
+`苔薄`/`苔白`/`舌淡红`，top-k 并集必然向高频标签塌陷。
+
+本项目的做法：**按轴互斥分类**（轴内 softmax），逐维 mask 处理部分标注。
+
+## 目录
+
+```
+src/schema.py        轴/原子定义、三套数据源的标签映射
+src/data.py          数据源 → 统一样本表（带逐轴 mask）
+src/model.py         ResNet50 + 4 个轴头 + 8 个二分类头
+src/train.py         两阶段训练 + 验证 + 测试 + metrics.json
+src/predict.py       单图推理，输出主仓 --tongue 能吃的原子
+src/derive_caps.py   由实测指标派生 recognition_cap
+out/<tag>/           model.pt / metrics.json / caps.json / train.log
+```
+
+## 环境
+
+用主仓的 py310 解释器（已装 torch 2.10+cu128）：
+
+```bash
+PY=/d/workspace/env/miniconda3/envs/py310/python.exe
+```
+
+## 训练
+
+```bash
+cd /d/workspace/tongue-train/src
+
+# 阶段一：百度集四轴（1901 张，全标注）
+$PY train.py --sources baidu --tag baidu_v1 --stage1 8 --stage2 22
+
+# 阶段二：并入 TMC-Tongue 后加舌形（需先下载，见下）
+$PY train.py --sources baidu,tmc --tag v2 --stage1 8 --stage2 22
+```
+
+实测吞吐 176 图/秒、峰值显存 3.1 GB（RTX 4060 Laptop 8.6 GB）。
+1901 张约 12 s/epoch，30 epoch 约 8–15 分钟。
+
+## 评估口径
+
+测试集按 `(来源, 舌色)` 分层留出 15%，打印：
+
+- 轴：准确率、宏 F1、逐类召回、混淆矩阵
+- 二分类：准确率、F1、正类数
+- 每个指标都附 **多数类基线**（人工核对时才不会被准确率骗）
+
+## 与主仓对接
+
+```bash
+$PY predict.py --image some.jpg --json
+# → [{"atom_id":"L1-T002","name":"舌淡","confidence":0.91,"source":"tongue"}, ...]
+```
+
+主仓直接：
+
+```bash
+uv run python main.py "胃脘隐痛，喜温喜按" --tongue L1-T002,L1-T013,L1-T016
+```
+
+`cap` 由 `derive_caps.py` 按实测指标派生，替换主仓里手写的 `recognition_cap`。
+
+## 数据来源
+
+| 源 | 规模 | 覆盖 | 状态 |
+|---|---|---|---|
+| 百度 AI Studio 舌象集 | 1,901 张四轴完整 | 舌色 5 / 苔色 3 / 厚薄 / 腻否 + 齿痕539、剥苔132 | ✅ 已就位 |
+| train4（队友旧数据集） | 5,762 张 | 舌形（裂纹/瘀点/瘀斑/齿痕） | ✅ 已就位，仅用于二分类头 |
+| **TMC-Tongue** | 6,719 张，21 类 | **胖大舌、剥苔、光滑苔(滑)、红点舌(点刺)、紫舌** | ⬜ 需下载（CC0） |
+| TongueAtlas-4K | 4,000 张，22 类 ISO 四轴 | 全 22 类（含苔燥、舌绛） | ⬜ 需申请（CC BY） |
+
+### TMC-Tongue 下载（唯一能补 `苔滑` / `胖大舌` 的公开集）
+
+Dryad 已改成**必须登录**才能下载（匿名请求返回 401）：
+
+1. 注册 <https://datadryad.org> 账号（免费）
+2. 打开 <https://datadryad.org/dataset/doi:10.5061/dryad.1c59zw48r>
+3. 下载 `shezhen_datasets1.zip`（2.34 GB），解压到 `data/tmc/`
+4. 跑：`$PY train.py --sources baidu,tmc --tag v2`
+
+`data.py::from_tmc` 会自动找 COCO json 并转成图像级标签（检测框是否出现 → 该原子有没有）。
+
+### TongueAtlas-4K（可选，最全）
+
+Zenodo 文件受限：登录后点 Request access，再下 `images.zip` + `labels.xlsx`。
+21 项 ISO 四轴标签含 `moist`(滑)、`dry`(燥)、`enlarged`(胖大)、`spots`(点刺)，
+是目前唯一能补齐"舌绛 / 苔燥"的公开集。
+
+## 当前已知限制
+
+1. **齿痕/剥苔/裂纹/点刺的二分类头无法用百度集训练**：该集只标了正例，
+   没标不等于没有。等 TMC 接入后才有负样本。
+2. **无真实手机照片验证集**：现在两个都是图库数据，门诊/自拍照片的域偏移未知。
+   收 50–100 张真实照片是上线前的硬要求。
+3. 青紫舌 10 张、绛舌 34 张，训练集里过少，recall 会很低——不要因此调到低阈值。
