@@ -40,7 +40,7 @@ def parse_thr(s: str | None) -> dict[str, float]:
 
 @torch.no_grad()
 def infer(image_path: str, ckpt: str, size: int, thr: dict[str, float],
-          device: str | None = None):
+          device: str | None = None, with_shape: bool = False):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(ckpt, map_location=device)
     model = TongueNet().to(device)
@@ -77,6 +77,8 @@ def infer(image_path: str, ckpt: str, size: int, thr: dict[str, float],
         p = float(torch.sigmoid(out[f"bin:{a}"][0]))
         usable = caps.get(a, 0.0) > 0
         probs[ATOM_NAME[a]] = round(p, 4) if usable else None
+        if not with_shape:
+            continue        # 舌形跨源不稳（裂纹 0.917→0.685），默认不进管道
         if usable and p >= thr.get(a, 0.5):
             atoms.append({"atom_id": a, "name": ATOM_NAME[a],
                           "confidence": round(p, 4)})
@@ -90,11 +92,15 @@ def main() -> None:
                                           / "out" / "baidu_v1" / "model.pt"))
     ap.add_argument("--size", type=int, default=224)
     ap.add_argument("--thr", default=None, help="按轴覆盖阈值，如 color=0.6")
+    ap.add_argument("--with-shape", action="store_true",
+                    help="同时输出舌形原子（齿痕/裂纹等）。默认关闭："
+                         "舌形跨源不稳，先只上四轴")
     ap.add_argument("--json", action="store_true",
                     help="输出主仓多模态接口格式（含 source=tongue）")
     args = ap.parse_args()
 
-    atoms, probs = infer(args.image, args.ckpt, args.size, parse_thr(args.thr))
+    atoms, probs = infer(args.image, args.ckpt, args.size, parse_thr(args.thr),
+                         with_shape=args.with_shape)
     if args.json:
         print(json.dumps([{**a, "source": "tongue"} for a in atoms],
                          ensure_ascii=False))

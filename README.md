@@ -63,6 +63,9 @@ $PY train.py --sources baidu,tmc --tag v2 --stage1 8 --stage2 22
 ```bash
 $PY predict.py --image some.jpg --json
 # → [{"atom_id":"L1-T002","name":"舌淡","confidence":0.91,"source":"tongue"}, ...]
+
+# 默认只输出四轴（舌色/苔色/厚薄/腻否）。舌形跨源不稳，需要时显式开：
+$PY predict.py --image some.jpg --json --with-shape
 ```
 
 主仓直接：
