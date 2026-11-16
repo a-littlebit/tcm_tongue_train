@@ -230,6 +230,18 @@ def build_samples(cfg) -> list[Sample]:
                                shape_only=cfg.train4_shape_only, phone=True)
     if "tmc" in cfg.sources:
         samples += from_tmc(Path(cfg.tmc_root))
+    # 若有高分辨率落盘缓存，把路径换成缓存（内存省一个数量级）
+    cache_index = getattr(cfg, "cache_index", "") or ""
+    if cache_index and Path(cache_index).exists():
+        idx = json.loads(Path(cache_index).read_text(encoding="utf-8"))
+        hit = 0
+        for s in samples:
+            c = idx.get(str(Path(s.path).resolve()).lower())
+            if c and Path(c).exists():
+                s.path = c
+                hit += 1
+        print(f"  缓存命中 {hit}/{len(samples)} → {cache_index}")
+
     # 去重（同一张图可能被多个来源收录）
     seen: set[str] = set()
     uniq: list[Sample] = []

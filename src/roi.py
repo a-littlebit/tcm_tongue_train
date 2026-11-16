@@ -53,10 +53,15 @@ def _largest_component(mask: np.ndarray) -> tuple[int, int, int, int] | None:
     return best
 
 
-def _bbox_center(img: Image.Image) -> tuple[int, int, int, int]:
+def _bbox_center(img: Image.Image, side_ratio: float = 0.72,
+                 cy_ratio: float = 0.52) -> tuple[int, int, int, int]:
+    """先验框：舌头通常在画面中部偏下。检测失败时用它，而不是整图。"""
     w, h = img.size
-    side = int(min(w, h) * 0.72)
-    return ((w - side) // 2, int(h * 0.30), (w + side) // 2, int(h * 0.30) + side)
+    side = int(min(w, h) * side_ratio)
+    cy = int(h * cy_ratio)
+    x0 = max(0, (w - side) // 2)
+    y0 = max(0, min(h - side, cy - side // 2)) if h >= side else 0
+    return (x0, y0, x0 + side, y0 + side)
 
 
 def _bbox_color(img: Image.Image) -> tuple[int, int, int, int] | None:
@@ -99,15 +104,35 @@ def _bbox_texture(img: Image.Image) -> tuple[int, int, int, int] | None:
                      .filter(ImageFilter.GaussianBlur(2)))
     if var.max() <= 1:
         return None
-    thr = float(np.percentile(var, 72))
+    # 固定分位必然切出 28% 的像素，整图纹理均匀时框就退化成整图。
+    # 改用 Otsu：前景/背景可分时才给阈值，否则判为失败（交给先验框）。
+    hist, _ = np.histogram(var, bins=64, range=(0, max(8.0, float(var.max()))))
+    total = hist.sum()
+    if total == 0:
+        return None
+    prob = hist / total
+    omega = np.cumsum(prob)
+    mu = np.cumsum(prob * np.arange(64))
+    mu_t = mu[-1]
+    denom = omega * (1 - omega)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sigma_b = np.where(denom > 1e-9,
+                           (mu_t * omega - mu) ** 2 / np.maximum(denom, 1e-9),
+                           0.0)
+    k = int(np.argmax(sigma_b))
+    thr = (k + 1) * max(8.0, float(var.max())) / 64
     mask = var >= max(thr, 4.0)
     big = _largest_component(mask)
     if big is None:
         return None
     sx = img.size[0] / small.size[0]
     sy = img.size[1] / small.size[1]
-    return (int(big[0] * sx), int(big[1] * sy),
-            int(big[2] * sx), int(big[3] * sy))
+    box = (int(big[0] * sx), int(big[1] * sy),
+           int(big[2] * sx), int(big[3] * sy))
+    # 覆盖了几乎整图 → 等于没分割，判失败
+    if max(box[2] - box[0], box[3] - box[1]) >= 0.85 * min(img.size):
+        return None
+    return box
 
 
 _METHODS = {"center": _bbox_center, "color": _bbox_color, "texture": _bbox_texture}

@@ -44,6 +44,7 @@ class Cfg:
     workers: int = 0
     preload: bool = True
     roi: str = "none"
+    cache_index: str = ""
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -200,6 +201,8 @@ def main() -> None:
     ap.add_argument("--no-preload", action="store_true")
     ap.add_argument("--roi", choices=["none", "center", "color", "texture"],
                     default="none", help="训练时先裁舌体 ROI")
+    ap.add_argument("--cache-index", default="",
+                    help="高分辨率落盘缓存索引（prepare_cache.py 产物）")
     ap.add_argument("--cache-side", type=int, default=256,
                     help="预载缓存边长，应 >= --size")
     ap.add_argument("--train4-shape-only", action="store_true", default=True)
@@ -210,6 +213,7 @@ def main() -> None:
               bs=args.bs, size=args.size, seed=args.seed,
               workers=args.workers, tag=args.tag,
               preload=not args.no_preload, roi=args.roi,
+              cache_index=args.cache_index,
               train4_shape_only=args.train4_shape_only)
 
     out = Path(cfg.out_root) / cfg.tag
@@ -292,6 +296,7 @@ def main() -> None:
     model.load_state_dict(ckpt["state_dict"])
     test_rep = evaluate(model, dl_te, device, "test")
     metrics = {"tag": cfg.tag, "sources": list(cfg.sources), "roi": cfg.roi,
+               "size": cfg.size,
                "n": {"train": len(tr), "val": len(va), "test": len(te)},
                "best_val_axis_acc": best, "test": test_rep}
     (out / "metrics.json").write_text(
