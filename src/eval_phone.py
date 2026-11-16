@@ -20,6 +20,7 @@ from sklearn.metrics import f1_score, precision_score, recall_score
 from torch.utils.data import DataLoader
 
 from data import TongueDataset, from_train4
+from roi import tongue_roi
 from model import TongueNet
 from schema import ATOM_NAME, BINARIES
 from train import Cfg
@@ -33,6 +34,8 @@ def main() -> None:
     ap.add_argument("--size", type=int, default=224)
     ap.add_argument("--batch", choices=["phone", "other"], default="phone",
                     help="phone=手机竖拍批（训练未见），other=同源非手机批")
+    ap.add_argument("--roi", choices=["none", "center", "color", "texture"],
+                    default="none", help="推理前是否先裁舌体 ROI")
     args = ap.parse_args()
 
     cfg = Cfg()
@@ -47,8 +50,12 @@ def main() -> None:
     model.load_state_dict(ck["state_dict"])
     model.eval()
 
-    dl = DataLoader(TongueDataset(phone, False, args.size, preload=True),
-                    batch_size=64, shuffle=False)
+    # ROI 必须在原始分辨率上做：交给 Dataset 的预载阶段，
+    # 不能在缩到 256 的数组上再裁一次（那等于二次压缩，且与训练不一致）
+    ds = TongueDataset(phone, False, args.size, preload=True, roi=args.roi)
+    if args.roi != "none":
+        print(f"已应用 ROI={args.roi}（原始分辨率）")
+    dl = DataLoader(ds, batch_size=64, shuffle=False)
     preds = {a: [] for a in BINARIES}
     gts = {a: [] for a in BINARIES}
     with torch.no_grad():

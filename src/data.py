@@ -273,7 +273,8 @@ class TongueDataset(Dataset):
     """
 
     def __init__(self, samples: list[Sample], train: bool, size: int = 224,
-                 preload: bool = False, cache_side: int = 256):
+                 preload: bool = False, cache_side: int = 256,
+                 roi: str = "none"):
         self.samples = samples
         self.tf = make_transform(train, size)
         self.arrays = None
@@ -283,8 +284,12 @@ class TongueDataset(Dataset):
             arr = np.zeros((len(samples), cache_side, cache_side, 3), dtype=np.uint8)
             for i, s in enumerate(tqdm(samples, desc="预载入内存", leave=False)):
                 try:
-                    im = Image.open(s.path).convert("RGB").resize(
-                        (cache_side, cache_side), Image.BILINEAR)
+                    im = Image.open(s.path).convert("RGB")
+                    if roi != "none":
+                        # ROI 必须在原始分辨率上做，先缩到 256 就晚了
+                        from roi import tongue_roi
+                        im = tongue_roi(im, roi, out_size=cache_side)
+                    im = im.resize((cache_side, cache_side), Image.BILINEAR)
                     arr[i] = np.asarray(im)
                 except Exception:
                     pass

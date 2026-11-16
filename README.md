@@ -23,6 +23,9 @@ src/train.py         两阶段训练 + 验证 + 测试 + metrics.json
 src/predict.py       单图推理，输出主仓 --tongue 能吃的原子
 src/derive_caps.py   由实测指标派生 recognition_cap
 src/check_data.py    放好数据后先跑这个，确认目录与标签被正确读取
+src/roi.py           舌体 ROI（center / color / texture 三种），**默认不启用**
+src/eval_phone.py    跨设备评估（train4 手机批，训练时未见）
+src/tta_probe.py     多尺度推理探针（full+center+texture 平均）
 DOWNLOAD.md          两个需登录数据集的下载清单（含放置路径）
 out/<tag>/           model.pt / metrics.json / caps.json / train.log
 ```
@@ -137,6 +140,21 @@ Zenodo 文件受限：登录后点 Request access，再下 `images.zip` + `label
 
 结论：纹理类（裂纹）跨设备稳，形态类（齿痕）在手机图上"看不见边缘"——
 下一步做舌体 ROI 裁剪，而不是继续堆数据。
+
+## ROI 的实测结论（不要默认开）
+
+用 `--roi texture` 训练（v6）后在手机批上：
+
+| 原子 | 不裁(v5) | 裁(v6) |
+|---|---|---|
+| 齿痕 | R .280 | **R .470** |
+| 瘀点 | R .599 | **R .744** |
+| 舌裂纹 | **R .811** | R .444 |
+| 四轴 | .759/.878/.830/.799 | .731/.864/.813/.756 |
+
+**边缘类特征受益，纹理类特征受损**：裂纹依赖表面纹理的原生尺度，裁剪改尺度
+会被插值糊化。所以 ROI 是权衡不是净收益，默认关闭，需要时用
+`train.py --roi texture` + `predict.py`（会自动读 checkpoint 里的 roi）。
 
 ## 当前已知限制
 

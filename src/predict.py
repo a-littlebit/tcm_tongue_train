@@ -53,7 +53,13 @@ def infer(image_path: str, ckpt: str, size: int, thr: dict[str, float],
     caps_path = Path(ckpt).parent / "caps.json"
     caps = json.loads(caps_path.read_text(encoding="utf-8")) if caps_path.exists() else {}
 
-    x = make_transform(False, size)(Image.open(image_path).convert("RGB"))[None].to(device)
+    # 训练时用了 ROI 的话，推理必须一致，否则分布对不上
+    roi = (ck.get("cfg") or {}).get("roi", "none")
+    img = Image.open(image_path).convert("RGB")
+    if roi and roi != "none":
+        from roi import tongue_roi
+        img = tongue_roi(img, roi, out_size=size * 2)
+    x = make_transform(False, size)(img)[None].to(device)
     out = model(x)
 
     atoms, probs = [], {}

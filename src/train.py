@@ -43,6 +43,7 @@ class Cfg:
     size: int = 224
     workers: int = 0
     preload: bool = True
+    roi: str = "none"
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -197,6 +198,8 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=0,
                     help="Windows 上建议 0：配合预载反而更快")
     ap.add_argument("--no-preload", action="store_true")
+    ap.add_argument("--roi", choices=["none", "center", "color", "texture"],
+                    default="none", help="训练时先裁舌体 ROI")
     ap.add_argument("--cache-side", type=int, default=256,
                     help="预载缓存边长，应 >= --size")
     ap.add_argument("--train4-shape-only", action="store_true", default=True)
@@ -206,7 +209,7 @@ def main() -> None:
               epochs_stage1=args.stage1, epochs_stage2=args.stage2,
               bs=args.bs, size=args.size, seed=args.seed,
               workers=args.workers, tag=args.tag,
-              preload=not args.no_preload,
+              preload=not args.no_preload, roi=args.roi,
               train4_shape_only=args.train4_shape_only)
 
     out = Path(cfg.out_root) / cfg.tag
@@ -240,11 +243,11 @@ def main() -> None:
     log(f"划分：train {len(tr)} / val {len(va)} / test {len(te)}")
 
     ds_tr = TongueDataset(tr, True, cfg.size, preload=cfg.preload,
-                          cache_side=args.cache_side)
+                          cache_side=args.cache_side, roi=cfg.roi)
     ds_va = TongueDataset(va, False, cfg.size, preload=cfg.preload,
-                          cache_side=args.cache_side)
+                          cache_side=args.cache_side, roi=cfg.roi)
     ds_te = TongueDataset(te, False, cfg.size, preload=cfg.preload,
-                          cache_side=args.cache_side)
+                          cache_side=args.cache_side, roi=cfg.roi)
     dl_tr = DataLoader(ds_tr, batch_size=cfg.bs, shuffle=True,
                        num_workers=cfg.workers, collate_fn=collate,
                        drop_last=True, pin_memory=True)
@@ -288,7 +291,7 @@ def main() -> None:
     ckpt = torch.load(out / "model.pt", map_location=device)
     model.load_state_dict(ckpt["state_dict"])
     test_rep = evaluate(model, dl_te, device, "test")
-    metrics = {"tag": cfg.tag, "sources": list(cfg.sources),
+    metrics = {"tag": cfg.tag, "sources": list(cfg.sources), "roi": cfg.roi,
                "n": {"train": len(tr), "val": len(va), "test": len(te)},
                "best_val_axis_acc": best, "test": test_rep}
     (out / "metrics.json").write_text(
