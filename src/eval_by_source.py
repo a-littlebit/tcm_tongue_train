@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from sklearn.metrics import f1_score
+from sklearn.metrics import f1_score, precision_score, recall_score
 from torch.utils.data import DataLoader
 
 from data import TongueDataset, build_samples, collate
@@ -79,7 +79,9 @@ def main() -> None:
             p = np.array([r[1] for r in rows])
             if len(set(y)) < 2:
                 continue
-            print(f"  {ATOM_NAME[a]:8s} F1 {f1_score(y, p, zero_division=0):.3f} "
+            print(f"  {ATOM_NAME[a]:8s} P {precision_score(y, p, zero_division=0):.3f} "
+                  f"R {recall_score(y, p, zero_division=0):.3f} "
+                  f"F1 {f1_score(y, p, zero_division=0):.3f} "
                   f"n={len(y)} 正 {int(y.sum())}")
 
 

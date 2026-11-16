@@ -70,7 +70,30 @@ def from_baidu(root: Path) -> list[Sample]:
 # --------------------------------------------------------------------------
 # train4：15 标签，只用于「舌形」二分类；四轴不完整，一律留 None
 # --------------------------------------------------------------------------
-def from_train4(project: Path, shape_only: bool = True) -> list[Sample]:
+PHONE_MAKE = {"xiaomi", "huawei", "oppo", "vivo", "apple", "samsung",
+              "honor", "meizu", "oneplus", "realme", "redmi"}
+
+
+def _is_phone_capture(path: Path) -> bool:
+    """判断是不是手机拍的：厂商 EXIF，或竖构图+长边≥1200。
+
+    train4 里有 3,311 张 1800x4000（Xiaomi EXIF）的手机竖拍，
+    标签极度阳性富集（苔厚 97.5%、裂纹 83.5%），单独成批。
+    """
+    try:
+        im = Image.open(path)
+        w, h = im.size
+        make = str(im.getexif().get(271) or "").strip().lower()
+    except Exception:
+        return False
+    if make in PHONE_MAKE:
+        return True
+    return max(w, h) / max(1, min(w, h)) > 1.6 and max(w, h) >= 1200
+
+
+def from_train4(project: Path, shape_only: bool = True,
+                phone: bool | None = None) -> list[Sample]:
+    """phone=True 只取手机拍摄，False 只取非手机，None 全要。"""
     ann = project / "emb" / "train4.jsonl"
     if not ann.exists():
         return []
@@ -85,6 +108,9 @@ def from_train4(project: Path, shape_only: bool = True) -> list[Sample]:
         img = project / obj["image_path"]
         if not img.exists():
             continue
+        is_phone = _is_phone_capture(img)
+        if phone is not None and is_phone != phone:
+            continue
         atoms = {a for lab in obj["labels"] for a in TRAIN4_MAP.get(lab, [])}
         bins = {a: (1 if a in atoms else 0) if a in T4_BINARIES else None
                 for a in BINARIES}
@@ -95,7 +121,8 @@ def from_train4(project: Path, shape_only: bool = True) -> list[Sample]:
             # 保守：只有「舌淡白」可以确定性映射到舌淡，其余颜色标签不完整
             if "L1-T002" in atoms:
                 axes["color"] = 1
-        out.append(Sample(str(img), "train4", axes, bins))
+        out.append(Sample(str(img), "train4phone" if is_phone else "train4",
+                          axes, bins))
     return out
 
 
@@ -195,7 +222,12 @@ def build_samples(cfg) -> list[Sample]:
     if "baidu" in cfg.sources:
         samples += from_baidu(Path(cfg.baidu_root))
     if "train4" in cfg.sources:
-        samples += from_train4(Path(cfg.train4_root), shape_only=cfg.train4_shape_only)
+        # 只取非手机批，把手机批留给跨设备测试
+        samples += from_train4(Path(cfg.train4_root),
+                               shape_only=cfg.train4_shape_only, phone=False)
+    if "train4phone" in cfg.sources:
+        samples += from_train4(Path(cfg.train4_root),
+                               shape_only=cfg.train4_shape_only, phone=True)
     if "tmc" in cfg.sources:
         samples += from_tmc(Path(cfg.tmc_root))
     # 去重（同一张图可能被多个来源收录）
