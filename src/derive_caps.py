@@ -21,13 +21,25 @@ from schema import ATOM_NAME, AXES, BINARIES
 
 
 def cap_for_axis(rep: dict, atom: str) -> float:
+    """轴准确率只决定上限，具体原子看**该类自己**的召回与样本量。
+
+    v1 的教训：舌绛全类召回 0.00，却因为轴 acc 0.696 被给了 0.5——
+    轴整体还行不代表每个类都行。样本 < 20 的一律封顶 0.5，不吹。
+    """
     acc = rep["acc"]
-    rec = (rep.get("per_class", {}).get(ATOM_NAME[atom], {}) or {}).get("recall")
+    info = (rep.get("per_class", {}).get(ATOM_NAME[atom], {}) or {})
+    rec = info.get("recall")
+    n = info.get("n") or 0
     if acc < 0.65:
         return 0.0
-    if acc < 0.85:
-        return 0.5
-    return 1.0 if (rec is not None and rec >= 0.70) else 0.5
+    if rec is None or n < 10:
+        return 0.0
+    cap = 1.0 if (acc >= 0.85 and rec >= 0.70) else 0.5
+    if rec < 0.20:
+        return 0.0
+    if n < 20:                      # 统计不牢，最多给半档
+        cap = min(cap, 0.5)
+    return cap
 
 
 def main() -> None:
@@ -56,7 +68,12 @@ def main() -> None:
         if rep and "f1" in rep:
             f1 = rep["f1"]
             cap = 1.0 if f1 >= 0.75 else (0.5 if f1 >= 0.50 else 0.0)
-            note = f"F1 {f1:.3f} n={rep['n']} 正类 {rep.get('pos')}"
+            # 舌形头只在 train4 同源测试集上验证过。实测它在百度集上
+            # 判「有」的比例：齿痕 65%、裂纹 48%、瘀点 31%——远超自然人群，
+            # 是训练集阳性富集（裂纹 55%、苔厚 68%）导致的**先验漂移**。
+            # 这类证据跨源不可信，一律封顶 0.5，等 TMC/真实照片校准再放开。
+            cap = min(cap, 0.5)
+            note = f"F1 {f1:.3f} n={rep['n']} 正类 {rep.get('pos')}（仅同源验证）"
         else:
             cap = 0.0
             note = "未训练（无负样本或未接入数据）"

@@ -47,6 +47,12 @@ def infer(image_path: str, ckpt: str, size: int, thr: dict[str, float],
     model.load_state_dict(ck["state_dict"])
     model.eval()
 
+    # 只输出实测可用的原子：caps.json 里 cap=0 的一律不吐。
+    # 没有训练过的二分类头（剥苔/点刺/胖大/苔滑）权重是随机初始化，
+    # 会给 0.99 这种假高置信——不拦掉比不输出更糟。
+    caps_path = Path(ckpt).parent / "caps.json"
+    caps = json.loads(caps_path.read_text(encoding="utf-8")) if caps_path.exists() else {}
+
     x = make_transform(False, size)(Image.open(image_path).convert("RGB"))[None].to(device)
     out = model(x)
 
@@ -59,18 +65,19 @@ def infer(image_path: str, ckpt: str, size: int, thr: dict[str, float],
         conf = float(p[idx])
         if ax == "greasy":
             # 轴是「腻 / 非腻」，只有腻才产出原子
-            if idx == 0 and conf >= thr[ax]:
+            if idx == 0 and conf >= thr[ax] and caps.get(atom, 1.0) > 0:
                 atoms.append({"atom_id": atom, "name": ATOM_NAME[atom],
                               "confidence": round(conf, 4)})
             continue
-        if conf >= thr.get(ax, 0.5):
+        if conf >= thr.get(ax, 0.5) and caps.get(atom, 1.0) > 0:
             atoms.append({"atom_id": atom, "name": ATOM_NAME[atom],
                           "confidence": round(conf, 4)})
 
     for a in BINARIES:
         p = float(torch.sigmoid(out[f"bin:{a}"][0]))
-        probs[ATOM_NAME[a]] = round(p, 4)
-        if p >= thr.get(a, 0.5):
+        usable = caps.get(a, 0.0) > 0
+        probs[ATOM_NAME[a]] = round(p, 4) if usable else None
+        if usable and p >= thr.get(a, 0.5):
             atoms.append({"atom_id": a, "name": ATOM_NAME[a],
                           "confidence": round(p, 4)})
     return atoms, probs
@@ -99,6 +106,8 @@ def main() -> None:
     for k, v in probs.items():
         if isinstance(v, dict):
             print(f"  {k}: " + "  ".join(f"{n} {p:.3f}" for n, p in v.items()))
+        elif v is None:
+            print(f"  {k}: （未训练，不输出）")
         else:
             print(f"  {k}: {v:.3f}")
 

@@ -74,6 +74,9 @@ def from_train4(project: Path, shape_only: bool = True) -> list[Sample]:
     ann = project / "emb" / "train4.jsonl"
     if not ann.exists():
         return []
+    # train4 只标过这四项舌形；剥苔/胖大/苔滑/点刺**从未标注**，
+    # 若当成负样本会直接教反（v1 就踩了：剥苔 F1 只有 0.49）。
+    T4_BINARIES = {"L1-T007", "L1-T008", "L1-T009", "L1-T010"}
     out: list[Sample] = []
     for line in ann.read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -83,7 +86,8 @@ def from_train4(project: Path, shape_only: bool = True) -> list[Sample]:
         if not img.exists():
             continue
         atoms = {a for lab in obj["labels"] for a in TRAIN4_MAP.get(lab, [])}
-        bins = {a: (1 if a in atoms else 0) for a in BINARIES}
+        bins = {a: (1 if a in atoms else 0) if a in T4_BINARIES else None
+                for a in BINARIES}
         axes: dict[str, int | None] = {
             "color": None, "coat_color": None, "thickness": None, "greasy": None,
         }
@@ -228,19 +232,43 @@ def make_transform(train: bool, size: int = 224):
 
 
 class TongueDataset(Dataset):
-    def __init__(self, samples: list[Sample], train: bool, size: int = 224):
+    """preload=True 时把所有图一次性解码成 uint8 常驻内存。
+
+    Windows 上 DataLoader 每轮都要重新 spawn 子进程，磁盘 + 进程开销
+    把吞吐压到 37 图/秒（约为 GPU 上限的 1/5）。1,901 张常驻只需 0.4 GB，
+    合并 train4 后约 1.5 GB，16.9 GB 的机器放得下。
+    """
+
+    def __init__(self, samples: list[Sample], train: bool, size: int = 224,
+                 preload: bool = False, cache_side: int = 256):
         self.samples = samples
         self.tf = make_transform(train, size)
+        self.arrays = None
+        if preload:
+            import numpy as np
+            from tqdm import tqdm
+            arr = np.zeros((len(samples), cache_side, cache_side, 3), dtype=np.uint8)
+            for i, s in enumerate(tqdm(samples, desc="预载入内存", leave=False)):
+                try:
+                    im = Image.open(s.path).convert("RGB").resize(
+                        (cache_side, cache_side), Image.BILINEAR)
+                    arr[i] = np.asarray(im)
+                except Exception:
+                    pass
+            self.arrays = arr
 
     def __len__(self) -> int:
         return len(self.samples)
 
     def __getitem__(self, i: int):
         s = self.samples[i]
-        try:
-            img = Image.open(s.path).convert("RGB")
-        except Exception:
-            img = Image.new("RGB", (224, 224))
+        if self.arrays is not None:
+            img = Image.fromarray(self.arrays[i])
+        else:
+            try:
+                img = Image.open(s.path).convert("RGB")
+            except Exception:
+                img = Image.new("RGB", (224, 224))
         x = self.tf(img)
         targets = {}
         for ax, atoms in AXES.items():

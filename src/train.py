@@ -41,7 +41,8 @@ class Cfg:
     lr_head: float = 1e-3
     lr_bb: float = 2e-4
     size: int = 224
-    workers: int = 4
+    workers: int = 0
+    preload: bool = True
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -65,9 +66,6 @@ def split(samples, cfg: Cfg):
     for key, arr in groups.items():
         arr = arr[:]
         rng.shuffle(arr)
-        if key[1] == -1:           # 无舌色标注 → 全进 train
-            tr += arr
-            continue
         n = len(arr)
         n_test = int(n * cfg.test_ratio)
         n_val = int(n * cfg.val_ratio)
@@ -196,7 +194,11 @@ def main() -> None:
     ap.add_argument("--bs", type=int, default=32)
     ap.add_argument("--size", type=int, default=224)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=0,
+                    help="Windows 上建议 0：配合预载反而更快")
+    ap.add_argument("--no-preload", action="store_true")
+    ap.add_argument("--cache-side", type=int, default=256,
+                    help="预载缓存边长，应 >= --size")
     ap.add_argument("--train4-shape-only", action="store_true", default=True)
     args = ap.parse_args()
 
@@ -204,6 +206,7 @@ def main() -> None:
               epochs_stage1=args.stage1, epochs_stage2=args.stage2,
               bs=args.bs, size=args.size, seed=args.seed,
               workers=args.workers, tag=args.tag,
+              preload=not args.no_preload,
               train4_shape_only=args.train4_shape_only)
 
     out = Path(cfg.out_root) / cfg.tag
@@ -236,13 +239,19 @@ def main() -> None:
     tr, va, te = split(samples, cfg)
     log(f"划分：train {len(tr)} / val {len(va)} / test {len(te)}")
 
-    dl_tr = DataLoader(TongueDataset(tr, True, cfg.size), batch_size=cfg.bs,
-                       shuffle=True, num_workers=cfg.workers, collate_fn=collate,
+    ds_tr = TongueDataset(tr, True, cfg.size, preload=cfg.preload,
+                          cache_side=args.cache_side)
+    ds_va = TongueDataset(va, False, cfg.size, preload=cfg.preload,
+                          cache_side=args.cache_side)
+    ds_te = TongueDataset(te, False, cfg.size, preload=cfg.preload,
+                          cache_side=args.cache_side)
+    dl_tr = DataLoader(ds_tr, batch_size=cfg.bs, shuffle=True,
+                       num_workers=cfg.workers, collate_fn=collate,
                        drop_last=True, pin_memory=True)
-    dl_va = DataLoader(TongueDataset(va, False, cfg.size), batch_size=cfg.bs * 2,
-                       shuffle=False, num_workers=cfg.workers, collate_fn=collate)
-    dl_te = DataLoader(TongueDataset(te, False, cfg.size), batch_size=cfg.bs * 2,
-                       shuffle=False, num_workers=cfg.workers, collate_fn=collate)
+    dl_va = DataLoader(ds_va, batch_size=cfg.bs * 2, shuffle=False,
+                       num_workers=cfg.workers, collate_fn=collate)
+    dl_te = DataLoader(ds_te, batch_size=cfg.bs * 2, shuffle=False,
+                       num_workers=cfg.workers, collate_fn=collate)
 
     model = TongueNet().to(device)
     crit_axes = {ax: class_weights(tr, ax).to(device) for ax in AXES}
