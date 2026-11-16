@@ -32,6 +32,13 @@ def main() -> None:
 
     d = Path(args.ckpt_dir)
     cfg = Cfg(sources=tuple(s.strip() for s in args.sources.split(",")))
+    # 训练尺寸必须跟 checkpoint 一致：metrics.json 里记了
+    mp = d / "metrics.json"
+    if mp.exists():
+        _m = json.loads(mp.read_text(encoding="utf-8"))
+        cfg.size = int(_m.get("size", 224))
+        cfg.roi = str(_m.get("roi", "none") or "none")
+    print(f"推理尺寸 {cfg.size} / ROI={cfg.roi}")
     samples = build_samples(cfg)
     _, _, te = split(samples, cfg)
     print(f"测试集 {len(te)} 条：{ {s: sum(1 for x in te if x.source == s) for s in cfg.sources} }")
@@ -42,7 +49,8 @@ def main() -> None:
     model.load_state_dict(ck["state_dict"])
     model.eval()
 
-    dl = DataLoader(TongueDataset(te, False, cfg.size, preload=True),
+    dl = DataLoader(TongueDataset(te, False, cfg.size, preload=True,
+                                  roi=cfg.roi),
                     batch_size=64, shuffle=False, collate_fn=collate)
     preds: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     with torch.no_grad():

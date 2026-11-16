@@ -286,7 +286,7 @@ class TongueDataset(Dataset):
 
     def __init__(self, samples: list[Sample], train: bool, size: int = 224,
                  preload: bool = False, cache_side: int = 256,
-                 roi: str = "none"):
+                 roi: str = "none", verbose: bool = False):
         self.samples = samples
         self.tf = make_transform(train, size)
         self.arrays = None
@@ -294,7 +294,9 @@ class TongueDataset(Dataset):
             import numpy as np
             from tqdm import tqdm
             arr = np.zeros((len(samples), cache_side, cache_side, 3), dtype=np.uint8)
-            for i, s in enumerate(tqdm(samples, desc="预载入内存", leave=False)):
+            bar = tqdm(samples, desc="预载入内存", leave=False,
+                       disable=not verbose)
+            for i, s in enumerate(bar):
                 try:
                     im = Image.open(s.path).convert("RGB")
                     if roi != "none":

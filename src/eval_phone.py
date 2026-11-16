@@ -31,7 +31,8 @@ T4 = Path(r"D:/workspace/src/tcm/model/tongue")
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", required=True)
-    ap.add_argument("--size", type=int, default=224)
+    ap.add_argument("--size", type=int, default=0,
+                    help="0=从 checkpoint 里读训练尺寸")
     ap.add_argument("--batch", choices=["phone", "other"], default="phone",
                     help="phone=手机竖拍批（训练未见），other=同源非手机批")
     ap.add_argument("--roi", choices=["none", "center", "color", "texture"],
@@ -46,13 +47,15 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     ck = torch.load(args.ckpt, map_location=device)
+    size = args.size or int((ck.get("cfg") or {}).get("size", 224))
+    print(f"推理尺寸 {size}")
     model = TongueNet().to(device)
     model.load_state_dict(ck["state_dict"])
     model.eval()
 
     # ROI 必须在原始分辨率上做：交给 Dataset 的预载阶段，
     # 不能在缩到 256 的数组上再裁一次（那等于二次压缩，且与训练不一致）
-    ds = TongueDataset(phone, False, args.size, preload=True, roi=args.roi)
+    ds = TongueDataset(phone, False, size, preload=True, roi=args.roi)
     if args.roi != "none":
         print(f"已应用 ROI={args.roi}（原始分辨率）")
     dl = DataLoader(ds, batch_size=64, shuffle=False)
