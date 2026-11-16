@@ -255,7 +255,7 @@ def make_transform(train: bool, size: int = 224):
         ])
     # 舌色/苔色靠颜色判断，**不做色相抖动**，只用极轻微亮度对比度
     return transforms.Compose([
-        transforms.RandomResizedCrop(size, scale=(0.85, 1.0)),
+        transforms.RandomResizedCrop(size, scale=(0.5, 1.0)),
         transforms.RandomHorizontalFlip(0.5),
         transforms.RandomRotation(8),
         transforms.ColorJitter(brightness=0.08, contrast=0.08, saturation=0.05),
