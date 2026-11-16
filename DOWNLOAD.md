@@ -6,7 +6,9 @@
 
 ## 1. TMC-Tongue（优先，补 `苔滑` / `胖大舌` / `苔剥落`）
 
-已经确认：匿名请求直接返回 401，**必须登录**。
+**状态：已通过 Kaggle 同名数据集获取**（`data/shezhen_datasets1.zip`，2.2 GB）。
+Dryad 网页在浏览器里也报错，匿名 API 返回 401 / 403，实际走 Kaggle 更省事。
+以下流程保留作记录。
 
 1. 注册 <https://datadryad.org>（免费，邮箱验证即可）
 2. 打开数据集页：<https://datadryad.org/dataset/doi:10.5061/dryad.1c59zw48r>

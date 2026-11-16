@@ -15,7 +15,7 @@ import torch
 from PIL import Image
 from torch.utils.data import Dataset
 
-from schema import AXES, BINARIES, TMC_MAP, TRAIN4_MAP
+from schema import AXES, BINARIES, TRAIN4_MAP
 
 
 @dataclass
@@ -102,89 +102,90 @@ def from_train4(project: Path, shape_only: bool = True) -> list[Sample]:
 # --------------------------------------------------------------------------
 # TMC-Tongue：COCO 检测标注 → 图像级标签
 # --------------------------------------------------------------------------
-TMC_KEY = {
-    "healthy tongue": "healthy", "healthy": "healthy",
-    "peeling coating": "peeling", "peeling": "peeling",
-    "red tongue": "red", "red": "red",
-    "purple tongue": "purple", "purple": "purple",
-    "chubby tongue": "chubby", "chubby": "chubby",
-    "thin tongue": "thin", "thin": "thin",
-    "red dot tongue": "reddot", "red dot": "reddot", "reddot": "reddot",
-    "cracked tongue": "cracked", "cracked": "cracked",
-    "dentate tongue": "dentate", "dentate": "dentate",
-    "white coating tongue": "white", "white": "white",
-    "yellow coating tongue": "yellow", "yellow": "yellow",
-    "black coating tongue": "black", "black": "black",
-    "smooth coating tongue": "smooth", "smooth": "smooth",
+# TMC 类目是拼音。注意「剥苔 / 光滑苔」是**苔质**不是苔色——它们与白苔
+# 同时出现 280 / 173 次，塞进苔色轴会把标签教乱，所以只进二分类头。
+TMC_AXIS = {
+    "jiankangshe": ("color", 0),      # 健康舌 ≈ 舌淡红（仅 19 张）
+    "hongshe": ("color", 2),
+    "zishe": ("color", 4),
+    "baitaishe": ("coat_color", 0),
+    "huangtaishe": ("coat_color", 1),
+    "heitaishe": ("coat_color", 2),
 }
-
-
-def _tmc_key(name: str) -> str | None:
-    low = re.sub(r"[_\-]", " ", name.strip().lower())
-    if low in TMC_KEY:
-        return TMC_KEY[low]
-    for k, v in TMC_KEY.items():
-        if k in low:
-            return v
-    return None
+TMC_BIN = {
+    "chihenshe": "L1-T007",     # 齿痕舌
+    "liewenshe": "L1-T008",     # 裂纹舌
+    "hongdianshe": "L1-T012",   # 红点舌 → 点刺
+    "pangdashe": "L1-T011",     # 胖大舌
+    "botaishe": "L1-T019",      # 剥落苔
+    "huataishe": "L1-T020",     # 光滑苔 → 苔滑
+}
+TMC_IGNORE = {"shoushe", "shenquao", "shenqutu", "gandanao", "gandantu",
+              "piweiao", "piweitu", "xinfeiao", "xinfeitu"}
 
 
 def from_tmc(root: Path) -> list[Sample]:
-    """期望结构：root/**/annotations (COCO json) + 同名 images/ 目录。
+    """COCO 检测标注 → 图像级标签。
 
-    TMC 提供 coco/txt/xml 三种，这里只读 COCO。
+    结构：<root>/**/<split>/annotations/*.json 与 <split>/images/*.jpg
+    TMC 不标厚薄与腻否，这两轴一律 None；舌色或苔色内部冲突的图跳过
+    （舌色 6 张、苔色约 89 张），不值得为此引入噪声。
     """
     if not root.exists():
         return []
     out: list[Sample] = []
-    for coco_path in root.rglob("*.json"):
-        if "coco" not in str(coco_path).lower() and "instance" not in coco_path.name.lower():
-            continue
+    name_index: dict[str, Path] | None = None
+
+    for coco_path in sorted(root.rglob("*.json")):
         try:
             coco = json.loads(coco_path.read_text(encoding="utf-8"))
         except Exception:
             continue
         if "images" not in coco or "annotations" not in coco:
             continue
-        cats = {c["id"]: _tmc_key(c.get("name", "")) for c in coco.get("categories", [])}
+        cats = {c["id"]: str(c.get("name", "")).strip().lower()
+                for c in coco.get("categories", [])}
         per_img: dict[int, set[str]] = {}
         for a in coco["annotations"]:
-            k = cats.get(a.get("category_id"))
-            if k:
-                per_img.setdefault(a["image_id"], set()).add(k)
+            key = cats.get(a.get("category_id"), "")
+            if key:
+                per_img.setdefault(a["image_id"], set()).add(key)
+
+        img_dir = coco_path.parent.parent / "images"
         for im in coco["images"]:
-            keys = per_img.get(im["id"], set())
+            keys = per_img.get(im["id"], set()) - TMC_IGNORE
             if not keys:
                 continue
-            f = im.get("file_name") or im.get("path")
-            if not f:
-                continue
-            img = (coco_path.parent / f)
+            fname = im.get("file_name") or ""
+            img = img_dir / fname
             if not img.exists():
-                cand = list(root.rglob(Path(f).name))
-                if not cand:
+                if name_index is None:
+                    name_index = {p.name: p for p in root.rglob("*.jpg")}
+                img = name_index.get(Path(fname).name)
+                if img is None:
                     continue
-                img = cand[0]
+
             axes: dict[str, int | None] = {
-                "color": None, "coat_color": None, "thickness": None, "greasy": None,
+                "color": None, "coat_color": None,
+                "thickness": None, "greasy": None,
             }
-            if "red" in keys:
-                axes["color"] = 2
-            elif "purple" in keys:
-                axes["color"] = 4
-            elif "healthy" in keys:
-                axes["color"] = 0
-            if "white" in keys:
-                axes["coat_color"] = 0
-            elif "yellow" in keys:
-                axes["coat_color"] = 1
-            elif "black" in keys:
-                axes["coat_color"] = 2
+            colors = {v for k, (ax, v) in TMC_AXIS.items()
+                      if ax == "color" and k in keys}
+            coats = {v for k, (ax, v) in TMC_AXIS.items()
+                     if ax == "coat_color" and k in keys}
+            if len(colors) == 1:
+                axes["color"] = colors.pop()
+            if len(coats) == 1:
+                axes["coat_color"] = coats.pop()
+
             bins = {a: 0 for a in BINARIES}
             for k in keys:
-                atom = TMC_MAP.get(k)
-                if atom in bins:
+                atom = TMC_BIN.get(k)
+                if atom:
                     bins[atom] = 1
+            # 瘀点/瘀斑 TMC 无对应类目，不能当负样本
+            bins["L1-T009"] = None
+            bins["L1-T010"] = None
             out.append(Sample(str(img), "tmc", axes, bins))
     return out
 
