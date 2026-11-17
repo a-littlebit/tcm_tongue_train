@@ -371,6 +371,9 @@ class TongueDataset(Dataset):
                  roi: str = "none", verbose: bool = False,
                  scale=(0.5, 1.0)):
         self.samples = samples
+        # 预载尺寸不得小于训练/评估尺寸：否则 256 缩上去再放大到 384，
+        # 等于先丢细节再插值糊一遍，384 模型的指标会系统性偏低。
+        cache_side = max(cache_side, size)
         self.tf = make_transform(train, size, scale)
         self.arrays = None
         if preload:
