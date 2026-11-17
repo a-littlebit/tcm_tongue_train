@@ -47,6 +47,8 @@ class Cfg:
     cache_index: str = ""
     aug_scale: tuple = (0.5, 1.0)
     phone_split: str = ""
+    baidu_absence_negative: tuple = ()
+    init_from: str = ""
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -205,6 +207,10 @@ def main() -> None:
                     default="none", help="训练时先裁舌体 ROI")
     ap.add_argument("--cache-index", default="",
                     help="高分辨率落盘缓存索引（prepare_cache.py 产物）")
+    ap.add_argument("--init-from", default="",
+                    help="从已有 checkpoint 初始化（微调用）")
+    ap.add_argument("--baidu-neg", default="",
+                    help="把百度集未标注视为阴性的原子 id，逗号分隔（建议只给齿痕/剥苔）")
     ap.add_argument("--phone-split", default="",
                     help="手机批受试者切分文件（把一半手机图并入训练）")
     ap.add_argument("--aug-scale", default="0.5,1.0",
@@ -222,6 +228,9 @@ def main() -> None:
               cache_index=args.cache_index,
               aug_scale=tuple(float(x) for x in args.aug_scale.split(",")),
               phone_split=args.phone_split,
+              init_from=args.init_from,
+              baidu_absence_negative=tuple(
+                  a.strip() for a in args.baidu_neg.split(",") if a.strip()),
               train4_shape_only=args.train4_shape_only)
 
     out = Path(cfg.out_root) / cfg.tag
@@ -270,6 +279,10 @@ def main() -> None:
                        num_workers=cfg.workers, collate_fn=collate)
 
     model = TongueNet().to(device)
+    if cfg.init_from and Path(cfg.init_from).exists():
+        pre = torch.load(cfg.init_from, map_location=device)
+        model.load_state_dict(pre["state_dict"])
+        print(f"从 {cfg.init_from} 初始化")
     crit_axes = {ax: class_weights(tr, ax).to(device) for ax in AXES}
     scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
     best = -1.0

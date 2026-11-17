@@ -29,7 +29,13 @@ class Sample:
 # --------------------------------------------------------------------------
 # 百度舌象集：目录即四轴，文件名括号补舌形
 # --------------------------------------------------------------------------
-def from_baidu(root: Path) -> list[Sample]:
+def from_baidu(root: Path, absence_negative: tuple[str, ...] = ()) -> list[Sample]:
+    """`absence_negative`：把这些原子的「未标注」当成阴性。
+
+    百度集的舌形只在文件名括号里标阳性，未标注的图既有"确实没有"也有
+    "注释者没标"。齿痕 29.4%、剥苔 8.4% 的阳性率像完整标注，可以这么补；
+    裂纹只有 1.0%（TMC 是 25%），明显是稀疏标注，**不能**当阴性。
+    """
     out: list[Sample] = []
     for p in sorted(root.rglob("*.jpg")):
         parts = p.parts
@@ -57,12 +63,13 @@ def from_baidu(root: Path) -> list[Sample]:
             axes["greasy"] = 0          # 腻
         bins = {a: None for a in BINARIES}
         m = re.search(r"[（(]([^）)]*)[）)]", p.stem)
-        if m:
-            note = m.group(1)
-            for key, atom in (("齿痕", "L1-T007"), ("剥苔", "L1-T019"),
-                              ("裂纹", "L1-T008"), ("点刺", "L1-T012")):
-                if key in note:
-                    bins[atom] = 1
+        note = m.group(1) if m else ""
+        for key, atom in (("齿痕", "L1-T007"), ("剥苔", "L1-T019"),
+                          ("裂纹", "L1-T008"), ("点刺", "L1-T012")):
+            if key in note:
+                bins[atom] = 1
+            elif atom in absence_negative:
+                bins[atom] = 0
         out.append(Sample(str(p), "baidu", axes, bins))
     return out
 
@@ -230,7 +237,8 @@ TDX_BIN = {"Toothmark": "L1-T007", "Crack": "L1-T008",
 
 
 def from_tonguedx(root: Path = TONGUEDX_ROOT, only_ids: set[str] | None = None,
-                  exclude_ids: set[str] | None = None) -> list[Sample]:
+                  exclude_ids: set[str] | None = None,
+                  seg: bool = False) -> list[Sample]:
     """读取 TongueDx。id 即受试者，官方 test.csv 是受试者级划分。"""
     import csv
 
@@ -248,7 +256,7 @@ def from_tonguedx(root: Path = TONGUEDX_ROOT, only_ids: set[str] | None = None,
             continue
         if exclude_ids and rid in exclude_ids:
             continue
-        img = root / "origin" / r["image_path"]
+        img = root / ("seg" if seg else "origin") / r["image_path"]
         if not img.exists():
             continue
         axes: dict[str, int | None] = {
@@ -260,7 +268,8 @@ def from_tonguedx(root: Path = TONGUEDX_ROOT, only_ids: set[str] | None = None,
         bins = {a: None for a in BINARIES}
         for attr, atom in TDX_BIN.items():
             bins[atom] = 1 if r[attr] == "1" else 0
-        out.append(Sample(str(img), "tonguedx", axes, bins))
+        out.append(Sample(str(img), "tonguedx_seg" if seg else "tonguedx",
+                          axes, bins))
     return out
 
 
@@ -277,11 +286,15 @@ def tonguedx_test_ids(root: Path = TONGUEDX_ROOT) -> set[str]:
 def build_samples(cfg) -> list[Sample]:
     samples: list[Sample] = []
     if "baidu" in cfg.sources:
-        samples += from_baidu(Path(cfg.baidu_root))
+        samples += from_baidu(Path(cfg.baidu_root),
+                              getattr(cfg, "baidu_absence_negative", ()))
     if "train4" in cfg.sources:
         # 只取非手机批，把手机批留给跨设备测试
         samples += from_train4(Path(cfg.train4_root),
                                shape_only=cfg.train4_shape_only, phone=False)
+    if "tonguedx_seg" in cfg.sources:
+        # 完美 ROI 上界实验：训练与测试都用抠好的舌头
+        samples += from_tonguedx(seg=True, exclude_ids=tonguedx_test_ids())
     if "tonguedx" in cfg.sources:
         # 训练侧排除官方 test 受试者，保证测试干净
         samples += from_tonguedx(exclude_ids=tonguedx_test_ids())
