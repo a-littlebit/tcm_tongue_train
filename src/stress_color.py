@@ -49,6 +49,18 @@ def grey_world(img: Image.Image) -> Image.Image:
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
+def white_patch(img: Image.Image, q: float = 99.5) -> Image.Image:
+    """白块法白平衡：把每个通道的高光分位拉到 255。
+
+    比灰度世界更适合舌象——画面里有牙齿/高光可作为白参考，
+    而"整体平均是灰"在这里不成立（大面积是肤色和舌头）。
+    """
+    a = np.asarray(img).astype(np.float32)
+    hi = np.percentile(a.reshape(-1, 3), q, axis=0) + 1e-6
+    a *= (255.0 / hi)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
 def low_contrast(img: Image.Image) -> Image.Image:
     return ImageEnhance.Contrast(img).enhance(0.75)
 
@@ -78,7 +90,10 @@ PERTURB = {
     "低饱和": low_sat,
     "过曝 +20%": bright,
     "欠曝 -20%": dark,
-    "暖光+白平衡校正": lambda im: grey_world(warm(im)),
+    "基线+白块校正": white_patch,
+    "暖光+灰度世界": lambda im: grey_world(warm(im)),
+    "暖光+白块校正": lambda im: white_patch(warm(im)),
+    "冷光+白块校正": lambda im: white_patch(cool(im)),
     "低饱和+白平衡校正": lambda im: grey_world(low_sat(im)),
 }
 
@@ -98,10 +113,15 @@ class Perturbed(Dataset):
 
 
 def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ckpt", default=str(CKPT))
+    args = ap.parse_args()
     cfg = Cfg(sources=("baidu", "tmc", "train4"))
     _, _, te = split(build_samples(cfg), cfg)
 
-    ck = torch.load(CKPT, map_location=DEV)
+    ck = torch.load(args.ckpt, map_location=DEV)
     net = TongueNet().to(DEV)
     net.load_state_dict(ck["state_dict"])
     net.eval()

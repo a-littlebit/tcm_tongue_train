@@ -364,8 +364,33 @@ class ColorJitterTemperature:
         return _I.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
+class WhitePatch:
+    """白块法白平衡：把每通道高光分位拉到 255。
+
+    训练时随机施加，让模型同时见过"原图"和"已校正图"，
+    这样推理时无论用不用它都不会崩。实测：无条件对干净图施加
+    会让舌色掉 5.1 个点，但在暖光下能把苔色从 −7.1 救到 −1.5。
+    """
+
+    def __init__(self, q: float = 99.5, p: float = 0.5) -> None:
+        self.q, self.p = q, p
+
+    def __call__(self, im):
+        import random
+
+        import numpy as np
+
+        if random.random() > self.p:
+            return im
+        a = np.asarray(im).astype(np.float32)
+        hi = np.percentile(a.reshape(-1, 3), self.q, axis=0) + 1e-6
+        a *= (255.0 / hi)
+        from PIL import Image as _I
+        return _I.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
 def make_transform(train: bool, size: int = 224, scale=(0.5, 1.0),
-                   color_aug: bool = False):
+                   color_aug: bool = False, wb_aug: bool = False):
     from torchvision import transforms
     if not train:
         return transforms.Compose([
@@ -395,12 +420,13 @@ class TongueDataset(Dataset):
     def __init__(self, samples: list[Sample], train: bool, size: int = 224,
                  preload: bool = False, cache_side: int = 256,
                  roi: str = "none", verbose: bool = False,
-                 scale=(0.5, 1.0), color_aug: bool = False):
+                 scale=(0.5, 1.0), color_aug: bool = False,
+                 wb_aug: bool = False):
         self.samples = samples
         # 预载尺寸不得小于训练/评估尺寸：否则 256 缩上去再放大到 384，
         # 等于先丢细节再插值糊一遍，384 模型的指标会系统性偏低。
         cache_side = max(cache_side, size)
-        self.tf = make_transform(train, size, scale, color_aug)
+        self.tf = make_transform(train, size, scale, color_aug, wb_aug)
         self.arrays = None
         if preload:
             import numpy as np

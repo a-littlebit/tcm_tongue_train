@@ -50,6 +50,7 @@ class Cfg:
     baidu_absence_negative: tuple = ()
     init_from: str = ""
     color_aug: bool = False
+    wb_aug: bool = False
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -208,6 +209,8 @@ def main() -> None:
                     default="none", help="训练时先裁舌体 ROI")
     ap.add_argument("--cache-index", default="",
                     help="高分辨率落盘缓存索引（prepare_cache.py 产物）")
+    ap.add_argument("--wb-aug", action="store_true",
+                    help="训练时随机施加白块法白平衡（对抗色温偏移）")
     ap.add_argument("--color-aug", action="store_true",
                     help="开启色温/亮度/饱和抖动（针对光照域偏移）")
     ap.add_argument("--init-from", default="",
@@ -233,6 +236,7 @@ def main() -> None:
               phone_split=args.phone_split,
               init_from=args.init_from,
               color_aug=args.color_aug,
+              wb_aug=args.wb_aug,
               baidu_absence_negative=tuple(
                   a.strip() for a in args.baidu_neg.split(",") if a.strip()),
               train4_shape_only=args.train4_shape_only)
@@ -269,7 +273,8 @@ def main() -> None:
 
     ds_tr = TongueDataset(tr, True, cfg.size, preload=cfg.preload,
                           cache_side=args.cache_side, roi=cfg.roi,
-                          scale=cfg.aug_scale, color_aug=cfg.color_aug)
+                          scale=cfg.aug_scale, color_aug=cfg.color_aug,
+                          wb_aug=cfg.wb_aug)
     ds_va = TongueDataset(va, False, cfg.size, preload=cfg.preload,
                           cache_side=args.cache_side, roi=cfg.roi)
     ds_te = TongueDataset(te, False, cfg.size, preload=cfg.preload,
