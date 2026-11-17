@@ -36,7 +36,7 @@ from schema import ATOM_NAME, AXES, BINARIES
 
 OUT = Path(r"D:/workspace/tongue-train/out")
 DEFAULT_224 = OUT / "v5_nophone"
-DEFAULT_384 = OUT / "v8_384"
+DEFAULT_384 = OUT / "v16_phone"
 
 # 每个头用哪个来源："avg" = 两个模型的概率平均；"384" = 只用 384
 # greasy 用 224：验证集两者持平（.714 vs .717），测试集 224 明显更好

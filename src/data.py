@@ -226,8 +226,17 @@ def build_samples(cfg) -> list[Sample]:
         samples += from_train4(Path(cfg.train4_root),
                                shape_only=cfg.train4_shape_only, phone=False)
     if "train4phone" in cfg.sources:
-        samples += from_train4(Path(cfg.train4_root),
-                               shape_only=cfg.train4_shape_only, phone=True)
+        # 手机批按受试者对半切：一半进训练，另一半留给跨设备测试
+        split_file = getattr(cfg, "phone_split", "") or ""
+        ph = from_train4(Path(cfg.train4_root),
+                         shape_only=cfg.train4_shape_only, phone=True)
+        if split_file and Path(split_file).exists():
+            subj = set(json.loads(Path(split_file).read_text(encoding="utf-8"))
+                       ["train_subjects"])
+            before = len(ph)
+            ph = [s for s in ph if Path(s.path).stem.split("_")[0] in subj]
+            print(f"  手机批取训练半区 {len(ph)}/{before}")
+        samples += ph
     if "tmc" in cfg.sources:
         samples += from_tmc(Path(cfg.tmc_root))
     # 若有高分辨率落盘缓存，把路径换成缓存（内存省一个数量级）

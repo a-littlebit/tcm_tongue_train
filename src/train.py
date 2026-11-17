@@ -46,6 +46,7 @@ class Cfg:
     roi: str = "none"
     cache_index: str = ""
     aug_scale: tuple = (0.5, 1.0)
+    phone_split: str = ""
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -204,6 +205,8 @@ def main() -> None:
                     default="none", help="训练时先裁舌体 ROI")
     ap.add_argument("--cache-index", default="",
                     help="高分辨率落盘缓存索引（prepare_cache.py 产物）")
+    ap.add_argument("--phone-split", default="",
+                    help="手机批受试者切分文件（把一半手机图并入训练）")
     ap.add_argument("--aug-scale", default="0.5,1.0",
                     help="RandomResizedCrop 的 scale 范围，如 0.85,1.0")
     ap.add_argument("--cache-side", type=int, default=256,
@@ -218,6 +221,7 @@ def main() -> None:
               preload=not args.no_preload, roi=args.roi,
               cache_index=args.cache_index,
               aug_scale=tuple(float(x) for x in args.aug_scale.split(",")),
+              phone_split=args.phone_split,
               train4_shape_only=args.train4_shape_only)
 
     out = Path(cfg.out_root) / cfg.tag
