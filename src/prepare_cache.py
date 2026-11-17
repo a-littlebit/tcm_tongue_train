@@ -28,6 +28,7 @@ SOURCES = [
     Path(r"D:/workspace/src/tcm/.cache/tongue_probe/full"),   # 百度
     Path(r"D:/workspace/tongue-train/data/tmc"),               # TMC
     Path(r"D:/workspace/src/tcm/model/tongue/origin"),         # train4
+    Path(r"D:/workspace/tongue-train/data/tonguedx/TongueDx2/release/origin"),  # TongueDx
 ]
 
 

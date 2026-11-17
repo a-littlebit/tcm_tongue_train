@@ -217,6 +217,63 @@ def from_tmc(root: Path) -> list[Sample]:
     return out
 
 
+# --------------------------------------------------------------------------
+# TongueDx：智能手机/笔电自然场景拍摄，8 个二值属性
+#   Chen et al., "Dr. Tongue", AAAI 2025. CC-BY-NC-SA 4.0（仅学术，需引用）
+# --------------------------------------------------------------------------
+TONGUEDX_ROOT = Path(r"D:/workspace/tongue-train/data/tonguedx/TongueDx2/release")
+# 属性 → 我们的原子。注意两处近似，已在文档里标注：
+#   Spot 记为「点刺」（数据集区分 Spot 与 Ecchymosis，前者指红点）
+#   FurYellow=0 记为「苔白」（灰黑极少，不可避免带一点噪声）
+TDX_BIN = {"Toothmark": "L1-T007", "Crack": "L1-T008",
+           "Ecchymosis": "L1-T010", "Spot": "L1-T012"}
+
+
+def from_tonguedx(root: Path = TONGUEDX_ROOT, only_ids: set[str] | None = None,
+                  exclude_ids: set[str] | None = None) -> list[Sample]:
+    """读取 TongueDx。id 即受试者，官方 test.csv 是受试者级划分。"""
+    import csv
+
+    list_dir = root / "list"
+    if not list_dir.exists():
+        return []
+    rows: dict[str, dict] = {}
+    for f in sorted(list_dir.glob("*.csv")):
+        for r in csv.DictReader(open(f, encoding="utf-8-sig")):
+            rows.setdefault(r["id"], r)
+
+    out: list[Sample] = []
+    for rid, r in rows.items():
+        if only_ids is not None and rid not in only_ids:
+            continue
+        if exclude_ids and rid in exclude_ids:
+            continue
+        img = root / "origin" / r["image_path"]
+        if not img.exists():
+            continue
+        axes: dict[str, int | None] = {
+            "color": 1 if r["TonguePale"] == "1" else None,   # 只取阳性，0 分不清淡红/红
+            "coat_color": 1 if r["FurYellow"] == "1" else 0,
+            "thickness": 1 if r["FurThick"] == "1" else 0,
+            "greasy": None,                                   # 无腻标注
+        }
+        bins = {a: None for a in BINARIES}
+        for attr, atom in TDX_BIN.items():
+            bins[atom] = 1 if r[attr] == "1" else 0
+        out.append(Sample(str(img), "tonguedx", axes, bins))
+    return out
+
+
+def tonguedx_test_ids(root: Path = TONGUEDX_ROOT) -> set[str]:
+    """官方 test.csv 的受试者 id。"""
+    import csv
+
+    p = root / "list" / "test.csv"
+    if not p.exists():
+        return set()
+    return {r["id"] for r in csv.DictReader(open(p, encoding="utf-8-sig"))}
+
+
 def build_samples(cfg) -> list[Sample]:
     samples: list[Sample] = []
     if "baidu" in cfg.sources:
@@ -225,6 +282,9 @@ def build_samples(cfg) -> list[Sample]:
         # 只取非手机批，把手机批留给跨设备测试
         samples += from_train4(Path(cfg.train4_root),
                                shape_only=cfg.train4_shape_only, phone=False)
+    if "tonguedx" in cfg.sources:
+        # 训练侧排除官方 test 受试者，保证测试干净
+        samples += from_tonguedx(exclude_ids=tonguedx_test_ids())
     if "train4phone" in cfg.sources:
         # 手机批按受试者对半切：一半进训练，另一半留给跨设备测试
         split_file = getattr(cfg, "phone_split", "") or ""
