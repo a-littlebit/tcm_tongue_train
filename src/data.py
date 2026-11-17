@@ -257,7 +257,7 @@ def build_samples(cfg) -> list[Sample]:
 # --------------------------------------------------------------------------
 # Dataset
 # --------------------------------------------------------------------------
-def make_transform(train: bool, size: int = 224):
+def make_transform(train: bool, size: int = 224, scale=(0.5, 1.0)):
     from torchvision import transforms
     if not train:
         return transforms.Compose([
@@ -267,7 +267,7 @@ def make_transform(train: bool, size: int = 224):
         ])
     # 舌色/苔色靠颜色判断，**不做色相抖动**，只用极轻微亮度对比度
     return transforms.Compose([
-        transforms.RandomResizedCrop(size, scale=(0.5, 1.0)),
+        transforms.RandomResizedCrop(size, scale=scale),
         transforms.RandomHorizontalFlip(0.5),
         transforms.RandomRotation(8),
         transforms.ColorJitter(brightness=0.08, contrast=0.08, saturation=0.05),
@@ -286,9 +286,10 @@ class TongueDataset(Dataset):
 
     def __init__(self, samples: list[Sample], train: bool, size: int = 224,
                  preload: bool = False, cache_side: int = 256,
-                 roi: str = "none", verbose: bool = False):
+                 roi: str = "none", verbose: bool = False,
+                 scale=(0.5, 1.0)):
         self.samples = samples
-        self.tf = make_transform(train, size)
+        self.tf = make_transform(train, size, scale)
         self.arrays = None
         if preload:
             import numpy as np

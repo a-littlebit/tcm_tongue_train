@@ -45,6 +45,7 @@ class Cfg:
     preload: bool = True
     roi: str = "none"
     cache_index: str = ""
+    aug_scale: tuple = (0.5, 1.0)
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -203,6 +204,8 @@ def main() -> None:
                     default="none", help="训练时先裁舌体 ROI")
     ap.add_argument("--cache-index", default="",
                     help="高分辨率落盘缓存索引（prepare_cache.py 产物）")
+    ap.add_argument("--aug-scale", default="0.5,1.0",
+                    help="RandomResizedCrop 的 scale 范围，如 0.85,1.0")
     ap.add_argument("--cache-side", type=int, default=256,
                     help="预载缓存边长，应 >= --size")
     ap.add_argument("--train4-shape-only", action="store_true", default=True)
@@ -214,6 +217,7 @@ def main() -> None:
               workers=args.workers, tag=args.tag,
               preload=not args.no_preload, roi=args.roi,
               cache_index=args.cache_index,
+              aug_scale=tuple(float(x) for x in args.aug_scale.split(",")),
               train4_shape_only=args.train4_shape_only)
 
     out = Path(cfg.out_root) / cfg.tag
@@ -247,7 +251,8 @@ def main() -> None:
     log(f"划分：train {len(tr)} / val {len(va)} / test {len(te)}")
 
     ds_tr = TongueDataset(tr, True, cfg.size, preload=cfg.preload,
-                          cache_side=args.cache_side, roi=cfg.roi)
+                          cache_side=args.cache_side, roi=cfg.roi,
+                          scale=cfg.aug_scale)
     ds_va = TongueDataset(va, False, cfg.size, preload=cfg.preload,
                           cache_side=args.cache_side, roi=cfg.roi)
     ds_te = TongueDataset(te, False, cfg.size, preload=cfg.preload,
