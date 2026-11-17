@@ -41,12 +41,10 @@ DEFAULT_384 = OUT / "v17_tdx"
 # 每个头用哪个来源："avg" = 两个模型的概率平均；"384" = 只用 384
 # greasy 用 224：验证集两者持平（.714 vs .717），测试集 224 明显更好
 # （.799 vs .763）——高分辨率会把「腻」的中频纹理拆成高频细节。
-AXIS_SOURCE = {"color": "avg", "coat_color": "avg",
-               "thickness": "avg", "greasy": "224"}
-BIN_SOURCE = {"L1-T007": "384",   # 齿痕
-              "L1-T010": "384",   # 瘀斑
-              "L1-T008": "avg",   # 舌裂纹
-              "L1-T009": "avg"}   # 瘀点
+# 2026-11-18：取消平均。同数据下 224 与 384 持平，平均只会被弱模型拖累。
+AXIS_SOURCE = {"color": "384", "coat_color": "384",
+               "thickness": "384", "greasy": "224"}
+BIN_SOURCE: dict[str, str] = {}   # 舌形一律 384
 # 其余舌形（剥苔/胖大/点刺/苔滑）只在 384 上训过，统一用 384
 DEFAULT_BIN = "384"
 

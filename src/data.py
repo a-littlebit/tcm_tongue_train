@@ -339,7 +339,33 @@ def build_samples(cfg) -> list[Sample]:
 # --------------------------------------------------------------------------
 # Dataset
 # --------------------------------------------------------------------------
-def make_transform(train: bool, size: int = 224, scale=(0.5, 1.0)):
+class ColorJitterTemperature:
+    """色温抖动：按通道增益模拟偏暖/偏冷的光源。
+
+    torchvision 的 ColorJitter 没有色温项，但现场最常见的正是这个
+    （办公室暖光、诊室白光、手机美颜）。增益按 k 一起作用到 R/B。
+    """
+
+    def __init__(self, k: float = 0.12, p: float = 0.5) -> None:
+        self.k, self.p = k, p
+
+    def __call__(self, im):
+        import random
+
+        import numpy as np
+
+        if random.random() > self.p:
+            return im
+        k = 1.0 + random.uniform(-self.k, self.k)
+        a = np.asarray(im).astype(np.float32)
+        a[..., 0] *= k
+        a[..., 2] *= 1.0 / k
+        from PIL import Image as _I
+        return _I.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def make_transform(train: bool, size: int = 224, scale=(0.5, 1.0),
+                   color_aug: bool = False):
     from torchvision import transforms
     if not train:
         return transforms.Compose([
@@ -369,12 +395,12 @@ class TongueDataset(Dataset):
     def __init__(self, samples: list[Sample], train: bool, size: int = 224,
                  preload: bool = False, cache_side: int = 256,
                  roi: str = "none", verbose: bool = False,
-                 scale=(0.5, 1.0)):
+                 scale=(0.5, 1.0), color_aug: bool = False):
         self.samples = samples
         # 预载尺寸不得小于训练/评估尺寸：否则 256 缩上去再放大到 384，
         # 等于先丢细节再插值糊一遍，384 模型的指标会系统性偏低。
         cache_side = max(cache_side, size)
-        self.tf = make_transform(train, size, scale)
+        self.tf = make_transform(train, size, scale, color_aug)
         self.arrays = None
         if preload:
             import numpy as np
