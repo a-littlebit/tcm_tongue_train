@@ -19,7 +19,7 @@ DEFAULT_BIN = "384"
 
 def main() -> None:
     c224 = json.loads((OUT / "v5_nophone" / "caps.json").read_text(encoding="utf-8"))
-    c384 = json.loads((OUT / "v16_phone" / "caps.json").read_text(encoding="utf-8"))
+    c384 = json.loads((OUT / "v17_tdx" / "caps.json").read_text(encoding="utf-8"))
     merged: dict[str, float] = {}
     basis: dict[str, str] = {}
 
