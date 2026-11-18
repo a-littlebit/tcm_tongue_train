@@ -34,7 +34,7 @@ from schema import ATOM_NAME, BINARIES
 from train import Cfg, split
 
 T4 = Path(r"D:/workspace/src/tcm/model/tongue")
-SPLIT = Path(r"D:/workspace/tongue-train/configs/phone_split.json")
+SPLIT = Path(r"D:/workspace/src/tongue-train/configs/phone_split.json")
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 K = 5
 B = 200
@@ -123,7 +123,7 @@ def boot(y: np.ndarray, p: np.ndarray, target: float, rng) -> dict:
 
 def main() -> None:
     ap_ = argparse.ArgumentParser()
-    ap_.add_argument("--ckpt", default=r"D:/workspace/tongue-train/out/v17_tdx/model.pt")
+    ap_.add_argument("--ckpt", default=r"D:/workspace/src/tongue-train/out/v17_tdx/model.pt")
     ap_.add_argument("--sets", default="phone,tmc,tonguedx")
     ap_.add_argument("--target", type=float, default=0.05)
     args = ap_.parse_args()

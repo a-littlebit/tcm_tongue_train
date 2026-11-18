@@ -24,7 +24,7 @@ from schema import AXES
 from train import Cfg, split
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
-CKPT = Path(r"D:/workspace/tongue-train/out/v17_tdx/model.pt")
+CKPT = Path(r"D:/workspace/src/tongue-train/out/v17_tdx/model.pt")
 
 
 def warm(img: Image.Image, k: float = 1.15) -> Image.Image:

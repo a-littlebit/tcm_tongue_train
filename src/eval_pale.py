@@ -23,11 +23,11 @@ from schema import AXES
 from train import Cfg, split
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
-OUT = Path(r"D:/workspace/tongue-train/out/v31_axes_pale")
+OUT = Path(r"D:/workspace/src/tongue-train/out/v31_axes_pale")
 
 
 def load(tag: str):
-    p = Path(r"D:/workspace/tongue-train/out") / tag / "model.pt"
+    p = Path(r"D:/workspace/src/tongue-train/out") / tag / "model.pt"
     ck = torch.load(p, map_location=DEV)
     cfg = ck.get("cfg") or {}
     net = TongueNet(backbone=cfg.get("backbone", "resnet50"),

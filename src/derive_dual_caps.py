@@ -9,7 +9,7 @@
 import json
 from pathlib import Path
 
-OUT = Path(r"D:/workspace/tongue-train/out")
+OUT = Path(r"D:/workspace/src/tongue-train/out")
 AXIS_SRC = {"color": "avg", "coat_color": "avg",
             "thickness": "avg", "greasy": "224"}
 BIN_SRC = {"L1-T007": "384", "L1-T010": "384",

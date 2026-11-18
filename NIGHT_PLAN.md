@@ -3,7 +3,7 @@
 启动命令（由助手在下一轮执行）：
 
 ```bash
-cd D:/workspace/tongue-train/src
+cd D:/workspace/src/tongue-train/src
 py310/python.exe night_run.py
 ```
 

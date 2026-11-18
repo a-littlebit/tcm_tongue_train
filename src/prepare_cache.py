@@ -23,12 +23,12 @@ from PIL import Image, ImageFile
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
-ROOT = Path(r"D:/workspace/tongue-train")
+ROOT = Path(r"D:/workspace/src/tongue-train")
 SOURCES = [
     Path(r"D:/workspace/src/tcm/.cache/tongue_probe/full"),   # 百度
-    Path(r"D:/workspace/tongue-train/data/tmc"),               # TMC
+    Path(r"D:/workspace/src/tongue-train/data/tmc"),               # TMC
     Path(r"D:/workspace/src/tcm/model/tongue/origin"),         # train4
-    Path(r"D:/workspace/tongue-train/data/tonguedx/TongueDx2/release/origin"),  # TongueDx
+    Path(r"D:/workspace/src/tongue-train/data/tonguedx/TongueDx2/release/origin"),  # TongueDx
 ]
 
 

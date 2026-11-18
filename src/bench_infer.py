@@ -21,7 +21,7 @@ from PIL import Image
 from data import make_transform
 from model import TongueNet
 
-OUT = Path(r"D:/workspace/tongue-train/out")
+OUT = Path(r"D:/workspace/src/tongue-train/out")
 DIR224 = OUT / "v5_nophone"
 DIR384 = OUT / "v8_384"
 SAMPLE = Path(r"D:/workspace/src/tcm/.cache/tongue_probe/full/舌象/红舌黄苔")

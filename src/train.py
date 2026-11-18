@@ -61,9 +61,9 @@ class Cfg:
     test_ratio: float = 0.15
     baidu_root: str = str(REPO_MAIN / ".cache" / "tongue_probe" / "full")
     train4_root: str = str(REPO_MAIN / "model" / "tongue")
-    tmc_root: str = str(Path(r"D:/workspace/tongue-train/data/tmc"))
+    tmc_root: str = str(Path(r"D:/workspace/src/tongue-train/data/tmc"))
     train4_shape_only: bool = True
-    out_root: str = str(Path(r"D:/workspace/tongue-train/out"))
+    out_root: str = str(Path(r"D:/workspace/src/tongue-train/out"))
 
 
 def split(samples, cfg: Cfg):

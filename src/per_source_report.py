@@ -28,15 +28,15 @@ from train import Cfg, split
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 T4 = Path(r"D:/workspace/src/tcm/model/tongue")
-SPLIT = Path(r"D:/workspace/tongue-train/configs/phone_split.json")
-OUT = Path(r"D:/workspace/tongue-train/out/per_source.md")
+SPLIT = Path(r"D:/workspace/src/tongue-train/configs/phone_split.json")
+OUT = Path(r"D:/workspace/src/tongue-train/out/per_source.md")
 TARGET_FPR = 0.05
 
 
 def load(tag_or_path: str):
     p = Path(tag_or_path)
     if not p.suffix:
-        p = Path(r"D:/workspace/tongue-train/out") / tag_or_path / "model.pt"
+        p = Path(r"D:/workspace/src/tongue-train/out") / tag_or_path / "model.pt"
     ck = torch.load(p, map_location=DEV)
     cfg = ck.get("cfg") or {}
     net = TongueNet(backbone=cfg.get("backbone", "resnet50"),

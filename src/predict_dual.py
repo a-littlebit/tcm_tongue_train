@@ -34,7 +34,7 @@ from data import make_transform
 from model import TongueNet
 from schema import ATOM_NAME, AXES, BINARIES
 
-OUT = Path(r"D:/workspace/tongue-train/out")
+OUT = Path(r"D:/workspace/src/tongue-train/out")
 DEFAULT_224 = OUT / "v5_nophone"
 DEFAULT_384 = OUT / "v17_tdx"
 
