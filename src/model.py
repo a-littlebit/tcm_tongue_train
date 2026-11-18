@@ -10,9 +10,17 @@ from schema import AXES, BINARIES
 
 
 class TongueNet(nn.Module):
-    def __init__(self, dropout: float = 0.2):
+    def __init__(self, dropout: float = 0.2, backbone: str = "resnet50",
+                 with_pale: bool = False):
         super().__init__()
-        backbone = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2)
+        if backbone == "resnet50":
+            backbone = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2)
+        elif backbone == "resnet18":
+            backbone = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1)
+        elif backbone == "convnext_t":
+            backbone = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.IMAGENET1K_V1)
+        else:
+            raise ValueError(f"未知骨干：{backbone}")
         self.stem = nn.Sequential(
             backbone.conv1, backbone.bn1, backbone.relu, backbone.maxpool,
         )
@@ -25,6 +33,10 @@ class TongueNet(nn.Module):
             {ax: nn.Linear(feat, len(atoms)) for ax, atoms in AXES.items()})
         self.bin_heads = nn.ModuleDict(
             {a: nn.Linear(feat, 1) for a in BINARIES})
+        # 辅助头：淡白 vs 非淡白。四分类里"淡白"与"淡红"在色彩上重叠严重
+        # （百度集 a* 只差 3.7、组内标准差 5–7），单独给一个二分类头能利用
+        # TongueDx 的 3,281 张 Pale=0 当负例，而四分类会把这些图当"未标"丢掉。
+        self.pale_head = nn.Linear(feat, 1) if with_pale else None
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         h = self.stem(x)
@@ -35,6 +47,8 @@ class TongueNet(nn.Module):
         g = self.drop(torch.flatten(self.pool(h), 1))
         out = {f"axis:{k}": v(g) for k, v in self.axis_heads.items()}
         out.update({f"bin:{k}": v(g).squeeze(1) for k, v in self.bin_heads.items()})
+        if self.pale_head is not None:
+            out["aux:pale"] = self.pale_head(g).squeeze(1)
         return out
 
     def freeze_until_layer2(self) -> None:
@@ -47,8 +61,10 @@ class TongueNet(nn.Module):
             p.requires_grad = True
 
     def param_groups(self, lr_head: float, lr_bb: float):
-        head_ids = {id(p) for m in (self.axis_heads, self.bin_heads)
-                    for p in m.parameters()}
+        mods = [self.axis_heads, self.bin_heads]
+        if self.pale_head is not None:
+            mods.append(self.pale_head)
+        head_ids = {id(p) for m in mods for p in m.parameters()}
         head = [p for p in self.parameters() if id(p) in head_ids]
         bb = [p for p in self.parameters() if id(p) not in head_ids]
         return [{"params": head, "lr": lr_head},

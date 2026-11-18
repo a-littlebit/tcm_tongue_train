@@ -51,6 +51,10 @@ class Cfg:
     init_from: str = ""
     color_aug: bool = False
     wb_aug: bool = False
+    pale_head: bool = False
+    heads: str = "all"
+    baidu_repeat: int = 1
+    backbone: str = "resnet50"      # all | axes | shape | greasy | 逗号分隔的轴名
     seed: int = 42
     tag: str = "base"
     val_ratio: float = 0.15
@@ -94,7 +98,8 @@ def class_weights(samples, axis: str) -> torch.Tensor:
     return w / w[w > 0].mean()
 
 
-def run_epoch(model, loader, opt, scaler, crit_axes, device, train: bool):
+def run_epoch(model, loader, opt, scaler, crit_axes, device, train: bool,
+              heads: str = "all"):
     model.train(train)
     tot = 0.0
     nb = 0
@@ -104,14 +109,27 @@ def run_epoch(model, loader, opt, scaler, crit_axes, device, train: bool):
         with torch.set_grad_enabled(train):
             out = model(x)
             loss = torch.zeros((), device=device)
-            for ax in AXES:
+            # 只训练指定头：axes=四轴、shape=8 个舌形、greasy=仅腻否。
+            # 目的是让"单任务"与"多任务"能在同数据上单变量对比。
+            toks = {t.strip() for t in str(heads).split(",") if t.strip()}
+            want_axes = [ax for ax in AXES
+                         if toks & {"all", "axes"} or ax in toks]
+            want_bins = BINARIES if toks & {"all", "shape"} else ()
+            for ax in want_axes:
                 t = tg[ax]
                 if (t != -100).sum() == 0:
                     continue
                 loss = loss + F.cross_entropy(out[f"axis:{ax}"], t,
                                               weight=crit_axes[ax],
                                               ignore_index=-100)
-            for a in BINARIES:
+            if toks & {"all", "pale"} or "pale" in toks:
+                t = tg["pale"]
+                mask = (t >= 0).float()
+                if mask.sum() > 0:
+                    bce = F.binary_cross_entropy_with_logits(
+                        out["aux:pale"], t.clamp(min=0), reduction="none")
+                    loss = loss + 0.5 * (bce * mask).sum() / mask.sum()
+            for a in want_bins:
                 t = tg[a]
                 mask = (t >= 0).float()
                 if mask.sum() == 0:
@@ -209,6 +227,14 @@ def main() -> None:
                     default="none", help="训练时先裁舌体 ROI")
     ap.add_argument("--cache-index", default="",
                     help="高分辨率落盘缓存索引（prepare_cache.py 产物）")
+    ap.add_argument("--baidu-repeat", type=int, default=1,
+                    help="百度样本重复次数（提高苔腻监督密度）")
+    ap.add_argument("--backbone", default="resnet50",
+                    choices=["resnet50", "resnet18", "convnext_t"])
+    ap.add_argument("--heads", default="all",
+                    help="all | axes | shape | greasy 或逗号组合，如 shape,greasy")
+    ap.add_argument("--pale-head", action="store_true",
+                    help="加「淡白 vs 非淡白」辅助二分类头（用 TongueDx Pale=0 作负例）")
     ap.add_argument("--wb-aug", action="store_true",
                     help="训练时随机施加白块法白平衡（对抗色温偏移）")
     ap.add_argument("--color-aug", action="store_true",
@@ -237,6 +263,10 @@ def main() -> None:
               init_from=args.init_from,
               color_aug=args.color_aug,
               wb_aug=args.wb_aug,
+              pale_head=args.pale_head,
+              heads=args.heads,
+              baidu_repeat=args.baidu_repeat,
+              backbone=args.backbone,
               baidu_absence_negative=tuple(
                   a.strip() for a in args.baidu_neg.split(",") if a.strip()),
               train4_shape_only=args.train4_shape_only)
@@ -269,6 +299,14 @@ def main() -> None:
             log(f"  {ATOM_NAME[a]}: 正 {c.get(1, 0)} / 负 {c.get(0, 0)} / 未标 {c.get(None, 0)}")
 
     tr, va, te = split(samples, cfg)
+    # 苔腻只来自百度集，5 源混训会稀释它的监督密度。
+    # 必须在划分**之后**只复制训练集，否则同一张图会同时出现在 train 和 test。
+    rep = int(getattr(cfg, "baidu_repeat", 1) or 1)
+    if rep > 1:
+        base = [s for s in tr if s.source == "baidu"]
+        tr = tr + base * (rep - 1)
+        print(f"  训练集百度样本 ×{rep}：{len(base)} → {len(base) * rep}"
+              f"（训练集总计 {len(tr)}）")
     log(f"划分：train {len(tr)} / val {len(va)} / test {len(te)}")
 
     ds_tr = TongueDataset(tr, True, cfg.size, preload=cfg.preload,
@@ -287,7 +325,7 @@ def main() -> None:
     dl_te = DataLoader(ds_te, batch_size=cfg.bs * 2, shuffle=False,
                        num_workers=cfg.workers, collate_fn=collate)
 
-    model = TongueNet().to(device)
+    model = TongueNet(backbone=cfg.backbone, with_pale=cfg.pale_head).to(device)
     if cfg.init_from and Path(cfg.init_from).exists():
         pre = torch.load(cfg.init_from, map_location=device)
         model.load_state_dict(pre["state_dict"])
@@ -310,10 +348,21 @@ def main() -> None:
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
         for ep in range(1, epochs + 1):
             t0 = time.time()
-            loss = run_epoch(model, dl_tr, opt, scaler, crit_axes, device, True)
+            loss = run_epoch(model, dl_tr, opt, scaler, crit_axes, device, True,
+                             heads=cfg.heads)
             sched.step()
             rep = evaluate(model, dl_va, device)
-            key = np.mean([v["acc"] for v in rep.values() if "acc" in v])
+            # 选模型要跟着"训练了哪些头"走：单头训练时其余头是未训练的，
+            # 用四轴均值当指标等于按噪声挑 epoch。
+            toks = {t.strip() for t in str(cfg.heads).split(",") if t.strip()}
+            if toks & {"all", "axes"}:
+                key = np.mean([rep[ax]["acc"] for ax in AXES if ax in rep])
+            elif toks & set(AXES):
+                key = np.mean([rep[ax]["acc"] for ax in toks if ax in rep])
+            else:                                  # shape（含 shape+其他组合）
+                parts = [rep[b]["acc"] for b in BINARIES if b in rep]
+                parts += [rep[ax]["acc"] for ax in toks if ax in rep]
+                key = float(np.mean(parts))
             log(f"stage{stage} ep{ep:02d} loss {loss:.4f} | val 轴均 acc {key:.4f} "
                 f"| {time.time() - t0:.0f}s")
             if key > best:

@@ -24,6 +24,9 @@ class Sample:
     source: str
     axes: dict[str, int | None] = field(default_factory=dict)   # 轴 → 类别下标
     bins: dict[str, int | None] = field(default_factory=dict)   # 原子 → 0/1
+    # 辅助标签：1=淡白，0=非淡白，None=未标。
+    # 四分类会丢掉"Pale=0 但分不清淡红/红"的那 3,281 张，二分类能利用它们。
+    pale: int | None = None
 
 
 # --------------------------------------------------------------------------
@@ -70,7 +73,9 @@ def from_baidu(root: Path, absence_negative: tuple[str, ...] = ()) -> list[Sampl
                 bins[atom] = 1
             elif atom in absence_negative:
                 bins[atom] = 0
-        out.append(Sample(str(p), "baidu", axes, bins))
+        out.append(Sample(str(p), "baidu", axes, bins,
+                          pale=None if axes.get("color") is None
+                          else int(axes["color"] == 1)))
     return out
 
 
@@ -220,7 +225,8 @@ def from_tmc(root: Path) -> list[Sample]:
             # 瘀点/瘀斑 TMC 无对应类目，不能当负样本
             bins["L1-T009"] = None
             bins["L1-T010"] = None
-            out.append(Sample(str(img), "tmc", axes, bins))
+            out.append(Sample(str(img), "tmc", axes, bins,
+                              pale=None if axes.get("color") is None else 0))
     return out
 
 
@@ -269,7 +275,8 @@ def from_tonguedx(root: Path = TONGUEDX_ROOT, only_ids: set[str] | None = None,
         for attr, atom in TDX_BIN.items():
             bins[atom] = 1 if r[attr] == "1" else 0
         out.append(Sample(str(img), "tonguedx_seg" if seg else "tonguedx",
-                          axes, bins))
+                          axes, bins,
+                          pale=1 if r["TonguePale"] == "1" else 0))
     return out
 
 
@@ -333,6 +340,10 @@ def build_samples(cfg) -> list[Sample]:
             continue
         seen.add(key)
         uniq.append(s)
+
+    # 注意：过采样**不能**放在这里。build_samples 的产物随后会被 split() 划分，
+    # 复制出来的副本会被分到不同 splits，同一张图同时进训练和测试（数据泄漏）。
+    # 正确做法见 train.py：划分完成后只复制训练集里的百度样本。
     return uniq
 
 
@@ -467,6 +478,7 @@ class TongueDataset(Dataset):
         for a in BINARIES:
             v = s.bins.get(a)
             targets[a] = torch.tensor(-1.0 if v is None else float(v))
+        targets["pale"] = torch.tensor(-1.0 if s.pale is None else float(s.pale))
         return x, targets
 
 
