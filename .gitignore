@@ -3,3 +3,7 @@ __pycache__/
 out/
 data/
 *.pt
+
+# 缓存（21k 张 448px 图 + 索引，555MB）：可重建，不入库
+# 重建：python src/prepare_cache.py
+.cache/
