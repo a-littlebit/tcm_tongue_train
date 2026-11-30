@@ -18,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import from_baidu, from_tmc, from_train4  # noqa: E402
 from schema import ATOM_NAME, AXES, BINARIES       # noqa: E402
 
-ROOT = Path(r"D:/workspace/src/tongue-train")
-MAIN = Path(r"D:/workspace/src/tcm")
+ROOT = Path(r"tongue-train")
+MAIN = Path(r".")
 
 
 def report(tag: str, samples) -> None:

@@ -234,7 +234,7 @@ def from_tmc(root: Path) -> list[Sample]:
 # TongueDx：智能手机/笔电自然场景拍摄，8 个二值属性
 #   Chen et al., "Dr. Tongue", AAAI 2025. CC-BY-NC-SA 4.0（仅学术，需引用）
 # --------------------------------------------------------------------------
-TONGUEDX_ROOT = Path(r"D:/workspace/src/tongue-train/data/tonguedx/TongueDx2/release")
+TONGUEDX_ROOT = Path(r"data/tonguedx/TongueDx2/release")
 # 属性 → 我们的原子。注意两处近似，已在文档里标注：
 #   Spot 记为「点刺」（数据集区分 Spot 与 Ecchymosis，前者指红点）
 #   FurYellow=0 记为「苔白」（灰黑极少，不可避免带一点噪声）

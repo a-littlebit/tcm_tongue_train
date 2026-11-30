@@ -16,7 +16,7 @@ from pathlib import Path
 
 from schema import ATOM_NAME, AXES
 
-KB_DIR = Path(r"D:/workspace/src/tcm/knowledge")
+KB_DIR = Path(r"tcm_data/knowledge")
 
 
 def main() -> None:

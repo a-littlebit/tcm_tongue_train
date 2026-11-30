@@ -24,7 +24,7 @@ from data import make_transform        # noqa: E402
 from model import TongueNet            # noqa: E402
 from schema import ATOM_NAME, BINARIES  # noqa: E402
 
-BAIDU = Path(r"D:/workspace/src/tcm/.cache/tongue_probe/full")
+BAIDU = Path(r"../tcm_experiments/.cache/tongue_probe/full")
 REF = {"L1-T007": "15–25%", "L1-T008": "3–10%", "L1-T009": "<10%",
        "L1-T010": "<10%", "L1-T011": "5–15%", "L1-T012": "<10%",
        "L1-T019": "<10%", "L1-T020": "<10%"}

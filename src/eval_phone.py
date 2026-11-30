@@ -25,7 +25,7 @@ from model import TongueNet
 from schema import ATOM_NAME, BINARIES
 from train import Cfg
 
-T4 = Path(r"D:/workspace/src/tcm/model/tongue")
+T4 = Path(r"../tcm_experiments/model/tongue")
 
 
 def main() -> None:

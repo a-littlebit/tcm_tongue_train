@@ -23,8 +23,8 @@ from model import TongueNet
 from schema import ATOM_NAME, AXES, BINARIES
 from train import Cfg, split
 
-T4 = Path(r"D:/workspace/src/tcm/model/tongue")
-OUT = Path(r"D:/workspace/src/tongue-train/out")
+T4 = Path(r"../tcm_experiments/model/tongue")
+OUT = Path(r"out")
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 CAND = [("v5_224", OUT / "v5_nophone"), ("v8_384", OUT / "v8_384")]
 

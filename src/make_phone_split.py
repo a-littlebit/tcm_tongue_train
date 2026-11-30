@@ -14,8 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import _is_phone_capture  # noqa: E402
 
-T4 = Path(r"D:/workspace/src/tcm/model/tongue")
-OUT = Path(r"D:/workspace/src/tongue-train/configs/phone_split.json")
+T4 = Path(r"../tcm_experiments/model/tongue")
+OUT = Path(r"configs/phone_split.json")
 
 
 def main() -> None:

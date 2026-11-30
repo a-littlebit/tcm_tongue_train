@@ -18,7 +18,7 @@ from data import TongueDataset, from_train4
 from model import TongueNet
 from schema import ATOM_NAME, BINARIES
 
-T4 = Path(r"D:/workspace/src/tcm/model/tongue")
+T4 = Path(r"../tcm_experiments/model/tongue")
 VIEWS = {"full": "none", "center": "center", "texture": "texture"}
 
 

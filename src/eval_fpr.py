@@ -27,8 +27,8 @@ from model import TongueNet
 from schema import ATOM_NAME, BINARIES
 from train import Cfg, split
 
-T4 = Path(r"D:/workspace/src/tcm/model/tongue")
-OUT = Path(r"D:/workspace/src/tongue-train/out")
+T4 = Path(r"../tcm_experiments/model/tongue")
+OUT = Path(r"out")
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 THRS = (0.5, 0.7, 0.8, 0.9, 0.95)
 

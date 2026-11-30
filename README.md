@@ -1,6 +1,6 @@
 # 舌象识别训练（隔离项目）
 
-与主仓 `D:\workspace\src\tcm` **完全隔离**：独立目录、独立 git、产物只落在本目录
+与主仓 `.` **完全隔离**：独立目录、独立 git、产物只落在本目录
 `out/`。主仓只通过两个约定与本项目交互——读它的 `knowledge.json` 原子表、
 吃本项目 `predict.py --json` 的输出。训练出任何问题都不会影响主仓代码。
 
@@ -35,13 +35,13 @@ out/<tag>/           model.pt / metrics.json / caps.json / train.log
 用主仓的 py310 解释器（已装 torch 2.10+cu128）：
 
 ```bash
-PY=/d/workspace/env/miniconda3/envs/py310/python.exe
+PY=python
 ```
 
 ## 训练
 
 ```bash
-cd /d/workspace/tongue-train/src
+cd tongue-train/src
 
 # 阶段一：百度集四轴（1901 张，全标注）
 $PY train.py --sources baidu --tag baidu_v1 --stage1 8 --stage2 22
@@ -82,7 +82,7 @@ uv run python main.py "胃脘隐痛，喜温喜按" --tongue L1-T002,L1-T013,L1-
 ## 放好数据后先自检
 
 ```bash
-cd /d/workspace/tongue-train/src
+cd tongue-train/src
 $PY check_data.py
 ```
 

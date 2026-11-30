@@ -29,7 +29,7 @@ from data import TongueDataset, build_samples, collate
 from model import TongueNet
 from schema import ATOM_NAME, AXES, BINARIES
 
-REPO_MAIN = Path(r"D:/workspace/src/tcm")
+REPO_MAIN = Path(r".")
 
 
 @dataclass
@@ -61,9 +61,9 @@ class Cfg:
     test_ratio: float = 0.15
     baidu_root: str = str(REPO_MAIN / ".cache" / "tongue_probe" / "full")
     train4_root: str = str(REPO_MAIN / "model" / "tongue")
-    tmc_root: str = str(Path(r"D:/workspace/src/tongue-train/data/tmc"))
+    tmc_root: str = str(Path(r"data/tmc"))
     train4_shape_only: bool = True
-    out_root: str = str(Path(r"D:/workspace/src/tongue-train/out"))
+    out_root: str = str(Path(r"out"))
 
 
 def split(samples, cfg: Cfg):

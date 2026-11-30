@@ -23,9 +23,9 @@ from data import TongueDataset, from_train4
 from model import TongueNet
 from schema import ATOM_NAME, BINARIES
 
-T4 = Path(r"D:/workspace/src/tcm/model/tongue")
-OUT = Path(r"D:/workspace/src/tongue-train/out")
-SPLIT = Path(r"D:/workspace/src/tongue-train/configs/phone_split.json")
+T4 = Path(r"../tcm_experiments/model/tongue")
+OUT = Path(r"out")
+SPLIT = Path(r"configs/phone_split.json")
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
 
