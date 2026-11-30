@@ -96,4 +96,4 @@ ROI（默认关闭，`--roi texture`）：齿痕 R .280→.470、瘀点 R .599�
 ## 文档导航与资产获取
 
 - 文档清单：[docs/INDEX.md](docs/INDEX.md)
-- 资产：网盘链接见工作区根目录 `ASSET_LINKS.md`，链接待回填。
+- 资产：网盘包 `tongue_train_assets_2026-11-30.zip`，[tcm_netdisk](https://pan.baidu.com/s/1TCW1O7FQbFr1inlm1aJPLg?pwd=sd2q)，提取码 `sd2q`；解压到工作区根目录。
