@@ -13,11 +13,11 @@ Dryad 网页在浏览器里也报错，匿名 API 返回 401 / 403，实际走 K
 1. 注册 <https://datadryad.org>（免费，邮箱验证即可）
 2. 打开数据集页：<https://datadryad.org/dataset/doi:10.5061/dryad.1c59zw48r>
 3. 下载唯一的数据文件：`shezhen_datasets1.zip`，**2.34 GB**
-4. 放到：`tongue-train/data/tmc/`
+4. 放到：`data/tmc/`
 5. 解压（保持原有层级，不要打平）：
 
 ```
-tongue-train/data/tmc/
+data/tmc/
   shezhenv3 coco\      ← 训练/验证/测试 + annotations
   shezhenv3 txt\
   shezhenv3 xml\
@@ -27,7 +27,7 @@ tongue-train/data/tmc/
 6. 校验：
 
 ```bash
-cd tongue-train/src
+cd src
 python check_data.py
 ```
 
@@ -52,7 +52,7 @@ python check_data.py
 5. 放到：
 
 ```
-tongue-train/data/tongueatlas/
+data/tongueatlas/
   images\
   labels.xlsx
 ```
